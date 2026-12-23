@@ -31,9 +31,12 @@ os.makedirs(TMP_DIR, exist_ok=True)
 
 IMG_OUTRO = os.path.join(ASSETS_DIR, "colorsketch_outro.png")
 
-# Bot v79: 20-Artwork Curated Tamil Watercolor-Sketch Vault (10 Kovil/Devotional + 10 Astrology/Jadhagam/Vasthu)
+# Bot v80: 20-Artwork Curated Tamil Watercolor-Sketch Vault (10 Kovil/Devotional + 10 Astrology/Jadhagam/Vasthu)
+# For 10 videos/day -> 20 scenes/day -> ALL 20 artworks used with ZERO same-day repetition!
 KOVIL_VAULT = [os.path.join(ASSETS_DIR, f"kovil_{i:02d}.jpg") for i in range(1, 11)]
 ASTRO_VAULT = [os.path.join(ASSETS_DIR, f"astro_{i:02d}.jpg") for i in range(1, 11)]
+
+DAILY_VIDEO_COUNT = 10
 
 FONT_TA_SANS  = "/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf"
 FONT_TA_SERIF = "/usr/share/fonts/truetype/noto/NotoSerifTamil-Bold.ttf"
@@ -41,35 +44,52 @@ FONT_EN_BOLD  = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 W, H, FPS = 540, 960, 24
 
-# Gemini 2.5 / 3.1 TTS models (waterfall for long-term reliability)
 GEMINI_TTS_MODELS = [
     "gemini-2.5-flash-preview-tts",
     "gemini-3.1-flash-tts-preview",
 ]
-# 5 natural Chirp 3 HD voices rotated across the 5 daily videos
+# 10 natural Chirp 3 HD voices rotated across the 10 daily videos
 GEMINI_TAMIL_VOICES = [
     ("Charon", "warm, deep, composed Tamil male"),
     ("Kore", "clear, expressive, warm Tamil female"),
     ("Gacrux", "mature, dignified Tamil male"),
     ("Sulafar", "gentle, soothing, clear Tamil female"),
     ("Orus", "confident, calm Tamil male"),
+    ("Vindemiatrix", "soft, graceful, devotional Tamil female"),
+    ("Puck", "bright, energetic, clear Tamil male"),
+    ("Zephyr", "crisp, pleasant, modern Tamil female"),
+    ("Fenrir", "rich, resonant, authoritative Tamil male"),
+    ("Leda", "warm, melodic, articulate Tamil female"),
 ]
 
-# Bot v79: 8 Distinct Rich Color Themes so every daily video has its own visual identity
+# 8 Distinct Rich Color Themes
 VIDEO_THEMES = [
-    {"hdr_bg": (58, 10, 18, 224), "box_bg": (48, 8, 16, 234), "border": (245, 199, 86, 245), "tag_bg": (224, 152, 26, 255), "tag_fg": (36, 6, 10, 255), "grad": (20, 4, 8)},       # Royal Maroon-Gold
-    {"hdr_bg": (14, 28, 68, 224), "box_bg": (10, 22, 56, 234), "border": (244, 204, 102, 245), "tag_bg": (232, 174, 42, 255), "tag_fg": (12, 20, 46, 255), "grad": (6, 12, 32)},     # Deep Sapphire-Gold
-    {"hdr_bg": (12, 52, 38, 224), "box_bg": (8, 42, 30, 234), "border": (242, 202, 94, 245), "tag_bg": (228, 166, 36, 255), "tag_fg": (10, 34, 22, 255), "grad": (5, 24, 16)},       # Temple Emerald-Gold
-    {"hdr_bg": (92, 30, 10, 224), "box_bg": (74, 22, 8, 234), "border": (252, 210, 104, 245), "tag_bg": (242, 162, 28, 255), "tag_fg": (48, 12, 4, 255), "grad": (34, 10, 4)},       # Saffron Vermilion
-    {"hdr_bg": (54, 14, 62, 224), "box_bg": (44, 10, 52, 234), "border": (246, 202, 108, 245), "tag_bg": (230, 162, 48, 255), "tag_fg": (32, 6, 38, 255), "grad": (22, 5, 28)},      # Sacred Plum-Gold
-    {"hdr_bg": (10, 54, 64, 224), "box_bg": (8, 44, 54, 234), "border": (248, 208, 102, 245), "tag_bg": (234, 172, 42, 255), "tag_fg": (8, 32, 38, 255), "grad": (4, 22, 28)},       # Peacock Teal-Gold
-    {"hdr_bg": (66, 36, 14, 224), "box_bg": (54, 28, 10, 234), "border": (248, 206, 98, 245), "tag_bg": (236, 168, 36, 255), "tag_fg": (38, 18, 6, 255), "grad": (28, 14, 5)},       # Ancient Bronze-Amber
-    {"hdr_bg": (22, 18, 64, 224), "box_bg": (16, 14, 52, 234), "border": (228, 212, 164, 245), "tag_bg": (218, 184, 88, 255), "tag_fg": (16, 14, 42, 255), "grad": (10, 8, 30)},     # Midnight Indigo-Silver
+    {"hdr_bg": (58, 10, 18, 224), "box_bg": (48, 8, 16, 234), "border": (245, 199, 86, 245), "tag_bg": (224, 152, 26, 255), "tag_fg": (36, 6, 10, 255), "grad": (20, 4, 8)},
+    {"hdr_bg": (14, 28, 68, 224), "box_bg": (10, 22, 56, 234), "border": (244, 204, 102, 245), "tag_bg": (232, 174, 42, 255), "tag_fg": (12, 20, 46, 255), "grad": (6, 12, 32)},
+    {"hdr_bg": (12, 52, 38, 224), "box_bg": (8, 42, 30, 234), "border": (242, 202, 94, 245), "tag_bg": (228, 166, 36, 255), "tag_fg": (10, 34, 22, 255), "grad": (5, 24, 16)},
+    {"hdr_bg": (92, 30, 10, 224), "box_bg": (74, 22, 8, 234), "border": (252, 210, 104, 245), "tag_bg": (242, 162, 28, 255), "tag_fg": (48, 12, 4, 255), "grad": (34, 10, 4)},
+    {"hdr_bg": (54, 14, 62, 224), "box_bg": (44, 10, 52, 234), "border": (246, 202, 108, 245), "tag_bg": (230, 162, 48, 255), "tag_fg": (32, 6, 38, 255), "grad": (22, 5, 28)},
+    {"hdr_bg": (10, 54, 64, 224), "box_bg": (8, 44, 54, 234), "border": (248, 208, 102, 245), "tag_bg": (234, 172, 42, 255), "tag_fg": (8, 32, 38, 255), "grad": (4, 22, 28)},
+    {"hdr_bg": (66, 36, 14, 224), "box_bg": (54, 28, 10, 234), "border": (248, 206, 98, 245), "tag_bg": (236, 168, 36, 255), "tag_fg": (38, 18, 6, 255), "grad": (28, 14, 5)},
+    {"hdr_bg": (22, 18, 64, 224), "box_bg": (16, 14, 52, 234), "border": (228, 212, 164, 245), "tag_bg": (218, 184, 88, 255), "tag_fg": (16, 14, 42, 255), "grad": (10, 8, 30)},
 ]
 
 XFADE_STYLES = ["fade", "smoothleft", "smoothright", "dissolve"]
 
-# Runtime flag: if Gemini live image-gen returns 403/429 (free-tier image quota), skip remaining calls immediately and use the 20-Artwork Vault
+# 10 rich daily Tamil topic blueprints (4 Kovil/Panchangam + 6 Deep Astrology)
+DAILY_TOPIC_BLUEPRINTS = [
+    ("தினசரி கோவில் விசேஷம் மற்றும் பஞ்சாங்கச் சிறப்பு", "கோவில் விசேஷம்", "வழிபாட்டுப் பலன்", "இன்றைய சிறப்புப் பலன்"),
+    ("இன்றைய திதி நட்சத்திரம் மற்றும் சுப ஓரை வழிபாடு", "சுப ஓரை சிறப்பு", "ஆலய தரிசன பலன்", "இன்றைய ஆன்மீகக் குறிப்பு"),
+    ("ஆலய தீப வழிபாடும் கிரக தோஷ நிவர்த்தி பலனும்", "தீப வழிபாடு", "தோஷ நிவர்த்தி", "வழிபாட்டு ஆலோசனை"),
+    ("இன்றைய விரத மகிமையும் இஷ்ட தெய்வ அருளும்", "விரத மகிமை", "அருள் பலன்", "பக்தி வழிமுறை"),
+    ("ஜாதகத்தில் நடப்பு தசா புக்தி பலன் கணிக்கும் சூட்சுமம்", "ஜோதிட ஆய்வு", "தசா புக்தி சூட்சுமம்", "ஜோதிடர் குறிப்பு"),
+    ("திருமணப் பொருத்தம் மற்றும் ஏழாம் பாவ களத்திர ஆய்வு", "திருமணப் பொருத்தம்", "களத்திர பாவ பலன்", "இல்லற ஜோதிடக் குறிப்பு"),
+    ("குரு சனி ராகு கேது கிரகப் பெயர்ச்சிப் பலன்கள்", "கிரகப் பெயர்ச்சி", "கோச்சாரப் பலன்", "ராசி ஆலோசனை"),
+    ("வீட்டு வாஸ்து சூட்சுமமும் ஈசானிய மூலை சுப அதிர்வும்", "வாஸ்து சூட்சுமம்", "இல்ல வளர்ச்சி", "வாஸ்து ஆலோசனை"),
+    ("நவாம்ச கட்டமும் வர்க்கோத்தம கிரக யோகப் பலனும்", "நவாம்ச ஆய்வு", "வர்க்கோத்தம யோகம்", "ஜாதகக் குறிப்பு"),
+    ("தன யோகம், தொழில் வளர்ச்சி மற்றும் எளிய ஜோதிடப் பரிகாரம்", "தன யோக ஆய்வு", "தொழில் வளர்ச்சி", "எளிய பரிகாரம்"),
+]
+
 LIVE_ART_ENABLED = True
 
 def clean_tamil_text(s):
@@ -187,35 +207,37 @@ def make_outro_png(out_path):
     draw_centered_multiline(draw, ["தொடர்பு: 7418609681"], f_cta2, W / 2, cta_y + 46, (42, 6, 10, 255), shadow=False)
     img.save(out_path)
 
-def build_daily_scene_plan(today_iso):
+def build_daily_scene_plan(today_iso, count=DAILY_VIDEO_COUNT):
     """
-    Bot v79: Deterministic Day-of-Year shuffle over the 20-Artwork Vault!
-    Guarantees ALL 10 scenes across today's 5 videos are 100% distinct (ZERO repetition in a day)
-    and consecutive days rotate into completely fresh pairs!
+    Bot v80: Deterministic Day-of-Year shuffle over ALL 20 artworks!
+    For 10 videos/day: 4 Kovil videos use 8 unique kovil scenes + 6 Astro videos use 10 unique astro + 2 remaining kovil scenes
+    = ALL 20 unique scenes used across the 10 daily videos with ZERO duplicate artwork on the same day!
     """
-    seed = int(hashlib.sha256(f"mj_v79_{today_iso}".encode()).hexdigest()[:12], 16)
+    seed = int(hashlib.sha256(f"mj_v80_{today_iso}".encode()).hexdigest()[:12], 16)
     rng = random.Random(seed)
     kovil_pool = [p for p in KOVIL_VAULT if os.path.exists(p)]
     astro_pool = [p for p in ASTRO_VAULT if os.path.exists(p)]
     rng.shuffle(kovil_pool)
     rng.shuffle(astro_pool)
 
-    # 2 Kovil videos -> 4 distinct kovil scenes; 3 Astro videos -> 6 distinct astro scenes
+    # First 4 videos = Kovil/Devotional (8 unique kovil images)
+    # Videos 5..9 = Pure Astro (10 unique astro images)
+    # Video 10 = Remaining 2 unique kovil images (devotional/remedy blend) -> ALL 20 images used with 0 repeat!
     plan = [
         (kovil_pool[0], kovil_pool[1]),
         (kovil_pool[2], kovil_pool[3]),
+        (kovil_pool[4], kovil_pool[5]),
+        (kovil_pool[6], kovil_pool[7]),
         (astro_pool[0], astro_pool[1]),
         (astro_pool[2], astro_pool[3]),
         (astro_pool[4], astro_pool[5]),
+        (astro_pool[6], astro_pool[7]),
+        (astro_pool[8], astro_pool[9]),
+        (kovil_pool[8], kovil_pool[9]),
     ]
-    return plan
+    return plan[:count]
 
 def maybe_generate_live_gemini_art(idx, topic_hint, out_jpg):
-    """
-    Bot v79 Bonus: Tries generating a brand-new, topic-matched 9:16 watercolor-sketch artwork via Gemini Image API
-    using the user's GEMINI_API_KEY. If free-tier quota doesn't include image-gen, disables gracefully for this run
-    and falls back instantly to the 20-Artwork Vault!
-    """
     global LIVE_ART_ENABLED
     if not LIVE_ART_ENABLED:
         return None
@@ -224,7 +246,7 @@ def maybe_generate_live_gemini_art(idx, topic_hint, out_jpg):
         LIVE_ART_ENABLED = False
         return None
 
-    style_kind = "South Indian devotional temple scene" if idx < 2 else "South Indian Vedic astrology cosmic and heritage scene"
+    style_kind = "South Indian devotional temple scene" if idx < 4 else "South Indian Vedic astrology cosmic and heritage scene"
     prompt = (
         f"Create a vertical 9:16 traditional watercolor and fine ink color-sketch illustration of a {style_kind} "
         f"inspired by this Tamil theme: {topic_hint[:140]}. "
@@ -259,7 +281,6 @@ def maybe_generate_live_gemini_art(idx, topic_hint, out_jpg):
     return None
 
 def build_zoompan_filter(motion_id, dur_sec):
-    """6 distinct cinematic Ken Burns camera motions so videos never feel static or identical."""
     frames = max(24, int(dur_sec * FPS))
     presets = [
         f"zoompan=z='min(zoom+0.00055,1.13)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)-on*0.14':d={frames}:s={W}x{H}:fps={FPS}",
@@ -279,27 +300,58 @@ def shape_natural_tamil_speech(text):
     t = re.sub(r",\s*,", ",", t)
     return t
 
-def polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3):
+def tighten_speech_pauses(seg, max_pause_ms=360, target_pause_ms=240):
+    """
+    Bot v80 Timing Fix: Automatically compresses any long 1.5s–3.5s awkward dead-air gaps
+    inserted by Gemini TTS down to a crisp, natural 240ms human breath pause!
+    """
+    if len(seg) < 2000:
+        return seg
+    sil_thresh = max(-44.0, seg.dBFS - 15.0) if seg.dBFS > -60 else -38.0
+    silences = detect_silence(seg, min_silence_len=max_pause_ms, silence_thresh=sil_thresh)
+    if not silences:
+        return seg
+
+    out = AudioSegment.empty()
+    cursor = 0
+    keep_half = target_pause_ms // 2
+    for s_start, s_end in silences:
+        if s_start < cursor:
+            continue
+        # Keep speech up to s_start + tiny natural tail
+        cut_a = min(s_end, s_start + keep_half)
+        cut_b = max(cut_a, s_end - keep_half)
+        out += seg[cursor:cut_a]
+        cursor = cut_b
+    out += seg[cursor:]
+    # Trim outer leading/trailing silence cleanly
+    st = max(0, detect_leading_silence(out, silence_threshold=-40.0) - 35)
+    en = max(0, detect_leading_silence(out.reverse(), silence_threshold=-40.0) - 60)
+    if len(out) - en > st + 3000:
+        out = out[st:len(out) - en]
+    return out
+
+def polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3, today_iso):
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    topic_type = "தினசரி கோவில் விசேஷம் மற்றும் வழிபாட்டுப் பலன்" if idx < 2 else "ஜோதிடம், ஜாதகம், தசா புக்தி மற்றும் கிரகப் பலன்"
+    topic_type = DAILY_TOPIC_BLUEPRINTS[idx % len(DAILY_TOPIC_BLUEPRINTS)][0]
     raw_info = " | ".join([x for x in ([title_ta] + raw_lines + [hook_ta]) if x])
     if not api_key:
         return [clean_spoken_tamil(fb1), clean_spoken_tamil(fb2), clean_spoken_tamil(fb3)]
 
     prompt = (
-        f"நீங்கள் தமிழ்நாட்டின் பிரபலமான, இனிமையாகப் பேசும் ஜோதிட மற்றும் ஆன்மிக தொலைக்காட்சி தொகுப்பாளர்.\n"
-        f"கீழே உள்ள தகவலை வைத்து '{topic_type}' என்ற தலைப்பில் 15 வினாடி தமிழ் வீடியோவிற்கு 3 இயல்பான, இனிமையான, முழுமையான பேச்சுத் தமிழ் வாக்கியங்கள் எழுதுங்கள்.\n"
+        f"நீங்கள் தமிழ்நாட்டின் பிரபலமான, சுறுசுறுப்பாகவும் இனிமையாகவும் பேசும் ஜோதிட மற்றும் ஆன்மிக தொலைக்காட்சி தொகுப்பாளர்.\n"
+        f"இன்றைய நாள் ({today_iso}) வீடியோ எண் {idx+1}-க்காக '{topic_type}' என்ற தலைப்பில் 15 வினாடி தமிழ் வீடியோவிற்கு 3 இயல்பான, தனித்துவமான பேச்சுத் தமிழ் வாக்கியங்கள் எழுதுங்கள்.\n"
         f"கட்டாய விதிகள்:\n"
-        f"1. ஒவ்வொரு வாக்கியமும் 10 முதல் 15 தமிழ் வார்த்தைகளுக்குள், மனிதர் இயல்பாகப் பேசுவது போல் இருக்க வேண்டும்.\n"
-        f"2. எண்கள் (0-9), தேதி வடிவம் (24-12-2026), ஆங்கில வார்த்தைகள், முக்காற்புள்ளி (:), அடைப்புக்குறிகள் எதுவும் இருக்கக் கூடாது. எண்கள் தேவைப்பட்டால் தமிழ் எழுத்தில் மட்டும் எழுதவும் (உதாரணம்: ஏழாம், ஒன்பதாம், இருபத்து நான்கு).\n"
-        f"3. முதல் வாக்கியம் 'வணக்கம்!' எனத் தொடங்கி இன்றைய சிறப்பைச் சொல்ல வேண்டும்; இரண்டாவது வாக்கியம் அதன் ஆழமான பலன் அல்லது சூட்சுமத்தைச் சொல்ல வேண்டும்; மூன்றாவது வாக்கியம் நேயர்களுக்குப் பயனுள்ள வழிபாட்டு அல்லது ஜோதிட ஆலோசனையைச் சொல்ல வேண்டும்.\n"
+        f"1. ஒவ்வொரு வாக்கியமும் 10 முதல் 14 தமிழ் வார்த்தைகளுக்குள், மனிதர் இயல்பாகத் தொடர்ந்து பேசுவது போல் இருக்க வேண்டும்.\n"
+        f"2. எண்கள் (0-9), தேதி வடிவம் (24-12-2026), ஆங்கில வார்த்தைகள், முக்காற்புள்ளி (:), அடைப்புக்குறிகள் எதுவும் இருக்கக் கூடாது. எண்கள் தேவைப்பட்டால் தமிழ் எழுத்தில் மட்டும் எழுதவும்.\n"
+        f"3. முதல் வாக்கியம் 'வணக்கம்!' எனத் தொடங்கி தலைப்பின் சிறப்பைச் சொல்ல வேண்டும்; இரண்டாவது வாக்கியம் அதன் ஆழமான பலன்/சூட்சுமத்தைச் சொல்ல வேண்டும்; மூன்றாவது வாக்கியம் பயனுள்ள வழிபாட்டு/ஜோதிட ஆலோசனையைச் சொல்ல வேண்டும்.\n"
         f"4. இந்த 3 வாக்கியங்களில் ஆப் விளம்பரம் எதுவும் சேர்க்க வேண்டாம்.\n"
         f"5. JSON array ஆக மட்டும் பதில் தாருங்கள்: [\"வாக்கியம் 1\", \"வாக்கியம் 2\", \"வாக்கியம் 3\"]\n\n"
         f"தகவல்: {raw_info or fb1 + ' ' + fb2}"
     )
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
+        "generationConfig": {"temperature": 0.55, "responseMimeType": "application/json"}
     }
     for text_model in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{text_model}:generateContent?key={api_key}"
@@ -341,14 +393,15 @@ def synth_gemini_single_call_wav(idx, texts, out_raw_wav):
 
     voice_name, voice_desc = GEMINI_TAMIL_VOICES[idx % len(GEMINI_TAMIL_VOICES)]
     clean_parts = [clean_spoken_tamil(t) for t in texts]
-    joined_script = "\n\n".join(clean_parts)
+    # Join with single space (NOT \n\n!) so Gemini speaks continuously without 2-3s dead-air breaks!
+    joined_script = " ".join(clean_parts)
 
     tts_prompt = (
         f"Speak the following Tamil script in a 100% authentic native Tamil Nadu (Chennai / Madurai) Tamil accent — "
-        f"{voice_desc}, calm, warm, devotional and astrology television presenter voice. "
+        f"{voice_desc}, lively, warm, clear Tamil devotional and astrology television presenter voice. "
         f"Pronounce every Tamil word naturally with native Tamil phonology (never foreign, English, or Hindi accent). "
-        f"Pause gently for about half a second between each paragraph. "
-        f"Read ONLY the Tamil lines below, cleanly and naturally, without adding or skipping any words:\n\n"
+        f"Speak smoothly and continuously at a brisk, engaging pace with only brief natural breath pauses between sentences — NO long pauses or silences. "
+        f"Read ONLY the Tamil text below without adding or skipping any words:\n"
         f"{joined_script}"
     )
 
@@ -381,12 +434,12 @@ def synth_gemini_single_call_wav(idx, texts, out_raw_wav):
                             decode_gemini_audio_to_wav(inline["data"], mime, out_raw_wav)
                             chk = AudioSegment.from_wav(out_raw_wav)
                             if len(chk) >= 8000:
-                                print(f"[TTS] Gemini Native Tamil OK ({model_id} / {voice_name} / {len(chk)/1000.0:.1f}s)")
+                                print(f"[TTS] Gemini Native Tamil OK ({model_id} / {voice_name} / raw {len(chk)/1000.0:.1f}s)")
                                 return True
                             else:
                                 print(f"[TTS] {model_id} returned short audio ({len(chk)}ms), retrying...")
                 elif r.status_code in (429, 503, 500):
-                    wait_s = 18 * (attempt + 1)
+                    wait_s = 16 * (attempt + 1)
                     print(f"[TTS] {model_id} HTTP {r.status_code}, waiting {wait_s}s before retry...")
                     time.sleep(wait_s)
                     continue
@@ -399,14 +452,14 @@ def synth_gemini_single_call_wav(idx, texts, out_raw_wav):
                     time.sleep(8)
     return False
 
-def align_four_segments(voice_seg, texts, lead_pad_ms=280):
+def align_four_segments(voice_seg, texts, lead_pad_ms=220):
     total_ms = len(voice_seg)
     weights = [max(8, len(clean_spoken_tamil(t))) for t in texts]
     total_w = float(sum(weights))
 
     sil_thresh = max(-45.0, voice_seg.dBFS - 14.0) if voice_seg.dBFS > -60 else -38.0
-    silences = detect_silence(voice_seg, min_silence_len=200, silence_thresh=sil_thresh)
-    midpoints = [int((a + b) / 2) for a, b in silences if 1500 < (a + b) / 2 < total_ms - 1500]
+    silences = detect_silence(voice_seg, min_silence_len=140, silence_thresh=sil_thresh)
+    midpoints = [int((a + b) / 2) for a, b in silences if 1200 < (a + b) / 2 < total_ms - 1200]
 
     cum = 0.0
     targets = []
@@ -418,9 +471,9 @@ def align_four_segments(voice_seg, texts, lead_pad_ms=280):
     prev_ms = 0
     for idx_s, target in enumerate(targets):
         remaining_segs = 3 - idx_s
-        min_allowed = prev_ms + 2200
-        max_allowed = total_ms - (remaining_segs * 2200)
-        candidates = [m for m in midpoints if min_allowed <= m <= max_allowed and abs(m - target) <= 2600]
+        min_allowed = prev_ms + 2000
+        max_allowed = total_ms - (remaining_segs * 2000)
+        candidates = [m for m in midpoints if min_allowed <= m <= max_allowed and abs(m - target) <= 2200]
         if candidates:
             chosen = min(candidates, key=lambda m: abs(m - target))
         else:
@@ -436,7 +489,7 @@ def align_four_segments(voice_seg, texts, lead_pad_ms=280):
         ts.append((t0, t1))
     return ts
 
-async def synth_tamil_mp3(text, out_mp3, voice="ta-IN-ValluvarNeural", rate="+1%", pitch="-2Hz"):
+async def synth_tamil_mp3(text, out_mp3, voice="ta-IN-ValluvarNeural", rate="+3%", pitch="-1Hz"):
     comm = edge_tts.Communicate(shape_natural_tamil_speech(text), voice=voice, rate=rate, pitch=pitch)
     await comm.save(out_mp3)
 
@@ -504,27 +557,42 @@ def render_single_video(idx, reel, today_iso, scene_pair):
         ("வணக்கம்! இன்றைய கோவில் விசேஷமும் பஞ்சாங்கச் சிறப்பும் நம் வாழ்வில் நன்மைகளைக் கொண்டு வரும்.",
          "அதிகாலை சுப ஓரையில் தீபம் ஏற்றி இஷ்ட தெய்வத்தை வழிபடுவது மன அமைதியும் காரிய வெற்றியும் தரும்.",
          "நல்ல நேரம் மற்றும் திதி நட்சத்திரத்தை அறிந்து சுப காரியங்களைத் தொடங்குவது மிகச் சிறந்தது."),
-        ("வணக்கம்! இன்றைய புண்ணிய நாளின் விசேஷ வழிபாடும் கோவில் தரிசனப் பலன்களும் மிக உயர்வானவை.",
+        ("வணக்கம்! இன்றைய புண்ணிய நாளின் சுப ஓரை வழிபாடும் ஆலய தரிசனமும் மிக உயர்வானவை.",
          "புண்ணிய திதி மற்றும் நட்சத்திர நாளில் கோவில் தரிசனம் செய்வது கிரக தோஷங்களைக் குறைக்கும்.",
          "குடும்ப நலனுக்கும் தொழில் வளர்ச்சிக்கும் இன்றைய சுப நேர வழிபாடு மிகுந்த பலன் தரும்."),
+        ("வணக்கம்! மாலை வேளையில் ஆலய தீபம் ஏற்றி வழிபடுவது வாழ்வில் உள்ள தடைகளை நீக்கும்.",
+         "நல்லெண்ணெய் மற்றும் நெய் தீப வழிபாடு நவக்கிரக தோஷங்களைத் தணித்து மன நிம்மதி தரும்.",
+         "குலதெய்வத்தையும் இஷ்ட தெய்வத்தையும் மனதார நினைத்துப் பிரார்த்தனை செய்வது சுப பலன் தரும்."),
+        ("வணக்கம்! இன்றைய விரத மகிமையும் பக்தி வழிபாடும் குடும்பத்தில் அமைதியை வளர்க்கும்.",
+         "பழங்கள் மற்றும் மலர்கள் சமர்ப்பித்து அர்ச்சனை செய்வது புண்ணிய பலன்களைப் பெருக்கும்.",
+         "பெரியோர்களின் ஆசியோடு இன்றைய நற்காரியங்களைத் தொடங்கினால் சிறப்பான வெற்றி கிட்டும்."),
         ("வணக்கம்! ஜாதகத்தில் நடப்பு தசா புக்தி பலனைத் துல்லியமாகக் கணிக்கும் சூட்சுமத்தைப் பார்ப்போம்.",
          "லக்னாதிபதி பலமும் நடப்பு தசாநாதனின் ஆதிபத்தியமும் இணைந்தே ஒருவருக்கு யோக பலன்களைத் தரும்.",
          "கோச்சார குரு மற்றும் சனி பார்வையை தசா புக்தியுடன் இணைத்துப் பார்ப்பதே துல்லிய பலன் தரும்."),
         ("வணக்கம்! திருமணப் பொருத்தம் பார்க்கும்போது களத்திர பாவ ஆய்வு எவ்வளவு முக்கியம் தெரியுமா?",
          "நட்சத்திரப் பொருத்தத்துடன் ஏழாம் பாவம், சுக்கிரன் மற்றும் செவ்வாய் பலத்தை ஆய்வு செய்வது மிக அவசியம்.",
          "தசா சந்திப்பு மற்றும் இருவர் ஜாதகத்தின் லக்ன பலம் ஒத்துப்போனால் இனிய இல்லறம் அமையும்."),
-        ("வணக்கம்! கிரகப் பெயர்ச்சி மற்றும் வாஸ்து சூட்சுமப் பலன்கள் நம் குடும்ப வளர்ச்சியைத் தீர்மானிக்கின்றன.",
-         "குரு, சனி, ராகு கேது பெயர்ச்சிகள் ராசிக்கு ஏற்ப தொழில், தன வரவு மற்றும் ஆரோக்கியத்தில் மாற்றம் தரும்.",
-         "வீட்டின் ஈசானிய மூலை சுத்தமாகவும் வெளிச்சமாகவும் இருப்பது குடும்பத்திற்கு சுப அதிர்வுகளைத் தரும்.")
+        ("வணக்கம்! குரு, சனி மற்றும் ராகு கேது பெயர்ச்சிகள் நம் ராசியில் முக்கிய மாற்றங்களைத் தரும்.",
+         "சுப கிரகப் பார்வை இருக்கும் காலத்தில் புதிய தொழில் முயற்சிகள் மிகச் சிறப்பாகக் கைகூடும்.",
+         "பெயர்ச்சிக் காலத்தில் பொறுமையுடன் திட்டமிட்டுச் செயல்பட்டால் நிரந்தர வளர்ச்சி கிடைக்கும்."),
+        ("வணக்கம்! வீட்டின் வாஸ்து அமைப்பு குடும்பத்தின் ஆரோக்கியத்தையும் செல்வ வளத்தையும் தீர்மானிக்கிறது.",
+         "வீட்டின் ஈசானிய மூலை சுத்தமாகவும் வெளிச்சமாகவும் இருப்பது சுப அதிர்வுகளைத் தரும்.",
+         "தலைவாசலில் அதிகாலை தீபம் ஏற்றுவதும் சுத்தமாக வைத்திருப்பதும் மங்களத்தைக் கொண்டு வரும்."),
+        ("வணக்கம்! ஜாதகத்தில் நவாம்ச கட்டம் கிரகங்களின் உண்மையான உள்ளார்ந்த பலத்தைக் காட்டும்.",
+         "ராசியிலும் நவாம்சத்திலும் ஒரே வீட்டில் அமரும் வர்க்கோத்தம கிரகம் மிக உயர்ந்த யோகப் பலன் தரும்.",
+         "லக்ன பலத்துடன் நவாம்ச அதிபதியையும் இணைத்துப் பார்ப்பதே அனுபவ ஜோதிட முறையாகும்."),
+        ("வணக்கம்! ஜாதகத்தில் தன யோகமும் தொழில் வளர்ச்சியும் எப்போது கைகூடும் என்று பார்ப்போம்.",
+         "இரண்டாம் மற்றும் பதினொன்றாம் பாவ அதிபதிகள் பலமாக இருந்தால் நிலையான வருமானம் உயரும்.",
+         "வெள்ளிக்கிழமை சுப ஓரையில் மகாலட்சுமி தீபம் ஏற்றி வழிபடுவது செல்வ வளத்தைப் பெருக்கும்.")
     ]
     fb1, fb2, fb3 = astro_fallbacks[idx % len(astro_fallbacks)]
 
     # 1. Pure spoken Tamil script
-    s1_txt, s2_txt, s3_txt = polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3)
+    s1_txt, s2_txt, s3_txt = polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3, today_iso)
     outro_spoken = "முருகேசன் ஜோதிடம்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் ஆப்!"
     texts = [s1_txt, s2_txt, s3_txt, outro_spoken]
 
-    # 2. Single-Call Native Tamil Gemini 2.5 TTS
+    # 2. Single-Call Native Tamil Gemini 2.5 TTS + Bot v80 Pause Tightener!
     gem_raw_wav = os.path.join(TMP_DIR, f"v{idx}_gem_raw.wav")
     gem_master_wav = os.path.join(TMP_DIR, f"v{idx}_gem_master.wav")
     used_gemini = synth_gemini_single_call_wav(idx, texts, gem_raw_wav)
@@ -532,11 +600,11 @@ def render_single_video(idx, reel, today_iso, scene_pair):
     if used_gemini:
         master_voice_studio_wav(gem_raw_wav, gem_master_wav, is_gemini=True)
         seg = AudioSegment.from_wav(gem_master_wav).set_frame_rate(44100).set_channels(2)
-        st = max(0, detect_leading_silence(seg, silence_threshold=-40.0) - 40)
-        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-40.0) - 80)
-        trimmed = seg[st:len(seg) - en] if (len(seg) - en > st + 4000) else seg
-        lead_ms = 280
-        tail_ms = 900
+        # Bot v80: Eliminate any 2-3s awkward dead-air gaps -> crisp 240ms natural breaths!
+        trimmed = tighten_speech_pauses(seg, max_pause_ms=360, target_pause_ms=240)
+        print(f"[TTS] Tightened speech duration: {len(seg)/1000.0:.1f}s -> {len(trimmed)/1000.0:.1f}s")
+        lead_ms = 220
+        tail_ms = 750
         ts = align_four_segments(trimmed, texts, lead_pad_ms=lead_ms)
         voice_full = (
             AudioSegment.silent(duration=lead_ms, frame_rate=44100).set_channels(2)
@@ -544,20 +612,20 @@ def render_single_video(idx, reel, today_iso, scene_pair):
             + AudioSegment.silent(duration=tail_ms, frame_rate=44100).set_channels(2)
         )
         outro_dur = (len(voice_full) / 1000.0) - ts[3][0]
-        if outro_dur < 4.2:
-            extra_ms = int((4.2 - outro_dur) * 1000)
+        if outro_dur < 4.0:
+            extra_ms = int((4.0 - outro_dur) * 1000)
             voice_full += AudioSegment.silent(duration=extra_ms, frame_rate=44100).set_channels(2)
         ts[3] = (ts[3][0], len(voice_full) / 1000.0)
     else:
         is_male = (idx % 2 == 0)
         voice = "ta-IN-ValluvarNeural" if is_male else "ta-IN-PallaviNeural"
         edge_prosody = [
-            ("+3%", "-1Hz" if is_male else "+0Hz"),
             ("+4%", "-1Hz" if is_male else "+0Hz"),
-            ("+3%", "-2Hz" if is_male else "-1Hz"),
-            ("+2%", "+0Hz"),
+            ("+5%", "-1Hz" if is_male else "+0Hz"),
+            ("+4%", "-2Hz" if is_male else "-1Hz"),
+            ("+3%", "+0Hz"),
         ]
-        voice_full = AudioSegment.silent(duration=280, frame_rate=44100).set_channels(2)
+        voice_full = AudioSegment.silent(duration=220, frame_rate=44100).set_channels(2)
         ts = []
         for k, txt in enumerate(texts):
             seg_raw_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_raw.wav")
@@ -568,18 +636,18 @@ def render_single_video(idx, reel, today_iso, scene_pair):
             AudioSegment.from_mp3(seg_mp3).set_frame_rate(44100).set_channels(1).export(seg_raw_wav, format="wav")
             master_voice_studio_wav(seg_raw_wav, seg_master_wav, is_gemini=False)
             seg = AudioSegment.from_wav(seg_master_wav).set_frame_rate(44100).set_channels(2)
-            st = max(0, detect_leading_silence(seg, silence_threshold=-38.0) - 40)
-            en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-38.0) - 70)
-            gap_ms = 280 if k < 2 else (360 if k == 2 else 850)
+            st = max(0, detect_leading_silence(seg, silence_threshold=-38.0) - 35)
+            en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-38.0) - 60)
+            gap_ms = 220 if k < 2 else (280 if k == 2 else 750)
             seg = seg[st:len(seg) - en] + AudioSegment.silent(duration=gap_ms, frame_rate=44100).set_channels(2)
             t0 = len(voice_full) / 1000.0
             voice_full += seg
             t1 = len(voice_full) / 1000.0
             ts.append((t0, t1))
 
-    total_sec = max(21.0, len(voice_full) / 1000.0)
-    if len(voice_full) / 1000.0 < 21.0:
-        voice_full += AudioSegment.silent(duration=int((21.0 - len(voice_full) / 1000.0) * 1000), frame_rate=44100).set_channels(2)
+    total_sec = max(19.0, len(voice_full) / 1000.0)
+    if len(voice_full) / 1000.0 < 19.0:
+        voice_full += AudioSegment.silent(duration=int((19.0 - len(voice_full) / 1000.0) * 1000), frame_rate=44100).set_channels(2)
         ts[-1] = (ts[-1][0], total_sec)
 
     bgm = build_bgm_audio(total_sec, [0.15, ts[1][0], ts[3][0]])
@@ -587,11 +655,12 @@ def render_single_video(idx, reel, today_iso, scene_pair):
     mix_wav = os.path.join(TMP_DIR, f"v{idx}_mix.wav")
     mixed.export(mix_wav, format="wav")
 
-    # 3. Bot v79: Distinct Theme + Distinct Art Pair (Live AI Art if available + 20-Artwork Vault!)
+    # 3. Distinct Theme + Distinct Art Pair
     day_offset = int(hashlib.md5(today_iso.encode()).hexdigest()[:6], 16)
     theme = VIDEO_THEMES[(day_offset + idx) % len(VIDEO_THEMES)]
+    bp = DAILY_TOPIC_BLUEPRINTS[idx % len(DAILY_TOPIC_BLUEPRINTS)]
 
-    badge = reel.get("badge") or "நேரடிப் பஞ்சாங்கச் சிறப்பு"
+    badge = reel.get("badge") or bp[1]
     hdr_png = os.path.join(TMP_DIR, f"v{idx}_hdr.png")
     sub1_png = os.path.join(TMP_DIR, f"v{idx}_sub1.png")
     sub2_png = os.path.join(TMP_DIR, f"v{idx}_sub2.png")
@@ -599,21 +668,18 @@ def render_single_video(idx, reel, today_iso, scene_pair):
     outro_png = os.path.join(TMP_DIR, f"v{idx}_outro.png")
 
     make_header_png(badge, theme, hdr_png)
-    b1_lbl = "கோவில் விசேஷம்" if idx < 2 else "ஜோதிட ஆய்வு"
-    b2_lbl = "வழிபாட்டுப் பலன்" if idx < 2 else "ஜாதக சூட்சுமம்"
-    b3_lbl = "இன்றைய சிறப்புப் பலன்" if idx < 2 else "ஜோதிடர் குறிப்பு"
-    make_subtitle_png(s1_txt, b1_lbl, theme, sub1_png)
-    make_subtitle_png(s2_txt, b2_lbl, theme, sub2_png)
-    make_subtitle_png(s3_txt, b3_lbl, theme, sub3_png)
+    make_subtitle_png(s1_txt, bp[1], theme, sub1_png)
+    make_subtitle_png(s2_txt, bp[2], theme, sub2_png)
+    make_subtitle_png(s3_txt, bp[3], theme, sub3_png)
     make_outro_png(outro_png)
 
     live_art_path = os.path.join(TMP_DIR, f"v{idx}_live_art.jpg")
-    live_img = maybe_generate_live_gemini_art(idx, f"{title_ta} {s1_txt}", live_art_path)
+    live_img = maybe_generate_live_gemini_art(idx, f"{title_ta or bp[0]} {s1_txt}", live_art_path)
     img1 = live_img if live_img else scene_pair[0]
     img2 = scene_pair[1]
     print(f"[Visual] Video #{idx+1}: Scene1={os.path.basename(img1)} | Scene2={os.path.basename(img2)} | Theme=#{(day_offset + idx) % len(VIDEO_THEMES)}")
 
-    xf = 0.5
+    xf = 0.45
     t_s1_end, t_s2_end = ts[1][0], ts[3][0]
     d1, d2, d3 = t_s1_end + xf, (t_s2_end - t_s1_end) + xf, (total_sec - t_s2_end) + 0.2
     c1, c2, c3 = os.path.join(TMP_DIR, f"v{idx}_c1.mp4"), os.path.join(TMP_DIR, f"v{idx}_c2.mp4"), os.path.join(TMP_DIR, f"v{idx}_c3.mp4")
@@ -650,14 +716,232 @@ def render_single_video(idx, reel, today_iso, scene_pair):
     rel_base = f"https://github.com/{GITHUB_REPO}/releases/download/daily-colorsketch-{today_iso}"
     return {
         "id": f"cs_{today_iso}_{idx+1:02d}",
-        "title": reel.get("title") or f"இன்றைய ஜோதிடச் சிறப்பு வீடியோ #{idx+1}",
+        "title": reel.get("title") or bp[0],
         "summary": reel.get("summary") or "கலர் ஸ்கெட்ச் அனிமேஷன், இயல்பான தமிழ் குரல் மற்றும் சப்டைட்டிலுடன் நேரடிப் பஞ்சாங்க சரிபார்ப்பு வீடியோ.",
-        "badge": reel.get("badge") or "🎨 கலர் ஸ்கெட்ச் வீடியோ",
+        "badge": f"🎨 {bp[1]}",
         "date": today_iso,
         "durationSec": int(round(total_sec)),
         "mp4Url": f"{rel_base}/daily_colorsketch_{idx+1:02d}.mp4",
         "posterUrl": f"{rel_base}/daily_colorsketch_{idx+1:02d}.jpg"
     }
+
+
+def fetch_live_realtime_panchangam_brief(today_iso, api_key):
+    """Uses Gemini 2.5 Flash + Live Google Search Grounding to verify today's real Tamil Nadu Panchangam & Kovil Vishesham."""
+    if not api_key:
+        return ""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    prompt = (
+        f"Today is {today_iso} (IST, Tamil Nadu). Use Google Search to verify ONLY factual live information:\n"
+        f"1. Today's exact Tamil calendar month & date, Tithi, Nakshatra, and any major Viratham/Festival today or within next 5 days (Pradosham, Ekadasi, Sashti, Pournami, Amavasai, Krithigai, Arudra, etc.).\n"
+        f"2. Any confirmed Tamil Nadu major temple festival (Kovil Vishesham) happening today or this week (Tiruvannamalai, Palani, Tiruchendur, Srirangam, Madurai, Chidambaram, Rameswaram).\n"
+        f"STRICT: Report ONLY verified facts from search results. Never fabricate dates. Reply concisely in Tamil bullets."
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": {"temperature": 0.15}
+    }
+    try:
+        r = requests.post(url, json=payload, timeout=30)
+        if r.status_code == 200:
+            parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            txt = "\n".join([x.get("text", "") for x in parts if x.get("text")]).strip()
+            if len(txt) > 30:
+                print(f"[DailyAI] Live Google Search Panchangam/Kovil brief fetched ({len(txt)} chars)")
+                return txt[:1800]
+    except Exception as e:
+        print(f"[DailyAI] Live search skipped ({e})")
+    return ""
+
+def get_365_day_curriculum_topics(today_iso):
+    """
+    Bot v82: 365-Day Zero-Repeat Classical Tamil Astrology Curriculum!
+    Rotates across 12 Lagnams, 27 Nakshatras, 9 Grahas x 12 Bhavas (108), Yogas, Porutham, Vasthu & Dasa-Bukthi
+    so users NEVER see the same lesson repeating day after day!
+    """
+    from datetime import datetime
+    try:
+        dt = datetime.strptime(today_iso[:10], "%Y-%m-%d")
+        doy = dt.timetuple().tm_yday
+    except Exception:
+        doy = 1
+
+    lagnams = ["மேஷம்", "ரிஷபம்", "மிதுனம்", "கடகம்", "சிம்மம்", "கன்னி", "துலாம்", "விருச்சிகம்", "தனுசு", "மகரம்", "கும்பம்", "மீனம்"]
+    nakshatras = [
+        "அசுவினி", "பரணி", "கார்த்திகை", "ரோகிணி", "மிருகசீரிடம்", "திருவாதிரை", "புனர்பூசம்", "பூசம்", "ஆயில்யம்",
+        "மகம்", "பூரம்", "உத்திரம்", "அஸ்தம்", "சித்திரை", "சுவாதி", "விசாகம்", "அனுஷம்", "கேட்டை",
+        "மூலம்", "பூராடம்", "உத்திராடம்", "திருவோணம்", "அவிட்டம்", "சதயம்", "பூரட்டாதி", "உத்திரட்டாதி", "ரேவதி"
+    ]
+    grahas = ["சூரியன்", "சந்திரன்", "செவ்வாய்", "புதன்", "குரு", "சுக்கிரன்", "சனி", "ராகு", "கேது"]
+    bhavas = ["முதல் (லக்னம்)", "இரண்டாம் (தனம்)", "மூன்றாம் (தைரியம்)", "நான்காம் (சுகம்)", "ஐந்தாம் (பூர்வ புண்ணியம்)", "ஆறாம் (ருண ரோக சத்ரு)", "ஏழாம் (களத்திரம்)", "எட்டாம் (ஆயுள்)", "ஒன்பதாம் (பாக்கியம்)", "பத்தாம் (தொழில்)", "பதினொன்றாம் (லாபம்)", "பன்னிரண்டாம் (விரயம்)"]
+    yogas = [
+        "கஜகேசரி யோகம்", "நீசபங்க ராஜயோகம்", "பஞ்சமகா புருஷ யோகம் (ருசக/பத்ர/ஹம்ச/மாளவ்ய/சச)",
+        "விபரீத ராஜயோகம்", "புதாதித்ய யோகம்", "தர்ம கர்மாதிபதி யோகம்", "சந்திர மங்கள யோகம்",
+        "அமல கீர்த்தி யோகம்", "லட்சுமி யோகம்", "பரிவர்த்தனை யோகம்", "வர்க்கோத்தம பலம்", "அஷ்டகவர்க்க பரல் கணிதம்"
+    ]
+    porutham_topics = [
+        "ரஜ்ஜு பொருத்தம் மற்றும் அதன் விதிவிலக்குகள்", "செவ்வாய் தோஷம் எப்போது நிவர்த்தியாகும்?",
+        "தசா சந்திப்பு கணிக்கும் எளிய முறை", "ஏழாம் அதிபதி மற்றும் சுக்கிரன் பலம்",
+        "வேதை மற்றும் நாடி பொருத்த சூட்சுமம்", "நவாம்சத்தில் திருமண வாழ்க்கை ஆய்வு",
+        "களத்திர காரகன் மற்றும் 2, 7, 11 பாவ இணைவு", "காதல் திருமணமா நிச்சயிக்கப்பட்ட திருமணமா? ஜாதக விதி"
+    ]
+    vasthu_topics = [
+        "ஈசானிய மூலை (வடகிழக்கு) வாஸ்து விதிகள்", "அக்னி மூலை (தென்கிழக்கு) சமையலறை அமைப்பு",
+        "நைருதி மூலை (தென்மேற்கு) படுக்கையறை பலம்", "வாயு மூலை (வடமேற்கு) அமைப்பு மற்றும் பயண யோகம்",
+        "தலைவாசல் உச்சம் மற்றும் நீசப் பகுதிகள்", "வீட்டில் போர்வெல், கிணறு மற்றும் செப்டிக் டேங்க் வாஸ்து",
+        "கடை மற்றும் அலுவலகம் (வணிக வாஸ்து) பணப்பெட்டி திசை", "பிரம்மஸ்தானம் (வீட்டின் மையப்பகுதி) சுப அதிர்வு"
+    ]
+    dasa_topics = [
+        "நடப்பு தசாநாதன் ஆட்சி/உச்சம் vs நீசம் பலன் வேறுபாடு", "தசா புக்தி நாதர்கள் 6/8 அல்லது 2/12 நிலையில் இருந்தால் என்ன பலன்?",
+        "கோச்சார குரு பார்வையும் நடப்பு புக்தியும் இணையும் அற்புதம்", "அந்தர நாதனின் நட்சத்திர சாரம் தரும் துல்லிய பலன்",
+        "பாதகாதிபதி மற்றும் மாரகாதிபதி தசைகளைக் கணிக்கும் முறை", "ராகு-கேது தசைகள் எப்போது கோடீஸ்வர யோகம் தரும்?"
+    ]
+
+    lag = lagnams[doy % len(lagnams)]
+    nak = nakshatras[doy % len(nakshatras)]
+    g_idx = (doy * 3) % len(grahas)
+    b_idx = (doy * 5 + 1) % len(bhavas)
+    gr = grahas[g_idx]
+    bh = bhavas[b_idx]
+    yog = yogas[doy % len(yogas)]
+    por = porutham_topics[doy % len(porutham_topics)]
+    vas = vasthu_topics[doy % len(vasthu_topics)]
+    das = dasa_topics[doy % len(dasa_topics)]
+
+    return [
+        ("panchangam", "📅 இன்றைய நேரடிப் பஞ்சாங்கம்", f"இன்றைய ({today_iso}) நேரடிப் பஞ்சாங்கம், சுப ஓரை மற்றும் நற்காரிய நேரம்"),
+        ("kovil", "🏛️ நேரடி கோவில் விசேஷம்", f"இன்றைய ({today_iso}) தமிழ்நாடு கோவில் விசேஷம் மற்றும் வழிபாட்டுப் பலன்"),
+        ("kanitham", "📐 லக்ன சிறப்புப் பாடம்", f"{lag} லக்ன ஜாதகத்தின் யோககாரகர், பாதகாதிபதி மற்றும் முக்கிய சூட்சுமம்"),
+        ("kanitham", "⭐ நட்சத்திரப் பாதப் பாடம்", f"{nak} நட்சத்திரம் 4 பாதங்களின் குணநலன், தசா இருப்பு மற்றும் தொழில் யோகம்"),
+        ("transit", "🪐 கிரக-பாவ ஆய்வு", f"ஜாதகத்தில் {bh} வீட்டில் {gr} அமர்ந்தால் கிடைக்கும் முழுமையான பலன்கள்"),
+        ("dasa", "⏳ தசா-புக்தி குரு பாடம்", das),
+        ("porutham", "💍 திருமணப் பொருத்தப் பாடம்", por),
+        ("vasthu", "🏠 வாஸ்து சாஸ்திரப் பாடம்", vas),
+        ("kanitham", "✨ ராஜயோக ஆய்வு", f"{yog} — ஜாதகத்தில் இதை எப்படிக் கண்டுபிடிப்பது மற்றும் பலன் கணிப்பது?"),
+        ("quiz", "🧠 இன்றைய ஜோதிட வினா", f"{lag} லக்னம் மற்றும் {gr} கிரகம் சார்ந்த சுவாரசிய ஜோதிடக் கேள்வி")
+    ]
+
+def generate_daily_ai_posts_pack(today_iso, scene_plan):
+    """
+    Bot v82:
+    - Live Google Search grounded Panchangam & Kovil Vishesham
+    - 365-Day Non-Repeating Astrology Curriculum (8 fresh classical topics/day)
+    - Two-layer content: crisp 3-bullet summary (body) + full Guru-to-Student step-by-step explanation (detailGuide)
+    - Automatic daily fresh AI image generation via gemini-2.5-flash-image (uploaded to GitHub Release), with 20-Artwork Vault fallback!
+    """
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    raw_base = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/assets"
+    rel_base = f"https://github.com/{GITHUB_REPO}/releases/download/daily-colorsketch-{today_iso}"
+    topics = get_365_day_curriculum_topics(today_iso)
+
+    # 1. Live Google Search grounding for real-time Tamil Nadu Panchangam + Kovil Vishesham
+    live_brief = fetch_live_realtime_panchangam_brief(today_iso, api_key)
+
+    # 2. Try generating fresh daily AI images for posts (saved as out_daily_videos/ai_post_XX.jpg -> auto-uploaded to GitHub Release!)
+    post_img_urls = []
+    for i, (cat, badge, topic_title) in enumerate(topics):
+        fallback_art = f"{raw_base}/{os.path.basename(scene_plan[i % len(scene_plan)][0])}"
+        post_jpg = os.path.join(OUT_DIR, f"ai_post_{i+1:02d}.jpg")
+        live_img = maybe_generate_live_gemini_art(i, topic_title, post_jpg)
+        if live_img and os.path.exists(post_jpg):
+            post_img_urls.append(f"{rel_base}/ai_post_{i+1:02d}.jpg")
+        else:
+            post_img_urls.append(fallback_art)
+
+    # 3. Build rich Guru-Shishya fallback items in case API fails
+    fallback_items = []
+    for i, (cat, badge, topic_title) in enumerate(topics):
+        fallback_items.append({
+            "cat": cat,
+            "badge": badge,
+            "title": topic_title[:68],
+            "body": "• இந்தப் பாரம்பரிய ஜோதிட சூட்சுமம் பலன் கணிப்பில் மிக முக்கியப் பங்கு வகிக்கிறது.\n• ராசி கட்டத்துடன் நவாம்சம் மற்றும் நடப்பு தசா புக்தியை இணைத்துப் பார்ப்பது அவசியம்.\n• முழுமையான எளிய விளக்கம் மற்றும் ஜாதக உதாரணத்தை உள்ளே படிக்கவும்.",
+            "detailGuide": (
+                f"🧠 எளிய விளக்கம் (குரு பாடம்):\n{topic_title} என்பது ஜோதிடம் கற்கும் புதிய மாணவர்களும் அனுபவ ஜோதிடர்களும் அவசியம் அறிந்திருக்க வேண்டிய அடிப்படை சூட்சுமம். ஒரு கிரகத்தின் ஆட்சி, உச்சம், நட்பு, பகை மற்றும் பார்வை பலத்தைப் பொறுத்தே அதன் முழுப் பலனும் வெளிப்படும்.\n\n"
+                f"📐 சாஸ்திர விதி & ஜாதக உதாரணம்:\nமுதலில் லக்னாதிபதி பலத்தை உறுதி செய்துகொண்டு, சம்பந்தப்பட்ட பாவ அதிபதி 6, 8, 12-இல் மறையாமல் கேந்திரம் (1,4,7,10) அல்லது திரிகோணத்தில் (1,5,9) இருக்கிறாரா என்று பார்க்க வேண்டும். சுப கிரகமான குருவின் பார்வை இருந்தால் தோஷம் நீங்கி சுப பலன் இரட்டிப்பாகும்.\n\n"
+                f"⚠️ ஜோதிடர் கவனிக்க வேண்டிய தவறு:\nராசி கட்டத்தை மட்டும் பார்த்து உடனே பலன் சொல்லக் கூடாது; நடப்பு தசா-புக்தி நாதர்களின் நட்சத்திர சாரம் மற்றும் நவாம்ச பலத்தையும் சரிபார்க்க வேண்டும்.\n\n"
+                f"🪔 நடைமுறை ஆலோசனை:\nதினசரி சுப ஓரையில் இஷ்ட தெய்வ தீப வழிபாடும், நேர்மையான முயற்சியும் ஜாதக யோகங்களை விரைந்து செயல்படுத்தும்."
+            ),
+            "qAns": "லக்னாதிபதி பலமும் சுப கிரகப் பார்வையும் இணைந்து செயல்படும்போது உயர்ந்த யோகப் பலன் கிடைக்கும்." if cat == "quiz" else ""
+        })
+
+    fallback_poll = {
+        "id": f"ai_poll_{today_iso}",
+        "aiGenerated": True,
+        "title": f"📊 இன்றைய மூத்த ஜோதிட ஆய்வு ({today_iso})",
+        "caseText": f"{topics[2][2]} — இதில் லக்னாதிபதி கேந்திரத்தில் ஆட்சி பெற்று குரு பார்வை பெற்றால் முதன்மைப் பலன் என்ன?",
+        "options": [
+            "தொழில் மற்றும் வாழ்க்கையில் நிலையான உயர்வு",
+            "அடிக்கடி தடைகள் மட்டுமே வரும்",
+            "எந்தப் பலனும் செயல்படாது",
+            "பயணங்கள் மட்டும் அதிகரிக்கும்"
+        ],
+        "correctIdx": 0,
+        "explain": "லக்னாதிபதி கேந்திரத்தில் ஆட்சி பெற்று சுப குரு பார்வை பெறுவது ஜாதகத்திற்கு மிக வலிமையான அடித்தளத்தையும் உயர்வையும் தரும்."
+    }
+
+    items = fallback_items
+    poll = fallback_poll
+
+    if api_key:
+        topic_list_str = "\n".join([f"{i+1}. [cat={c}] [badge={b}] தலைப்பு: {t}" for i, (c, b, t) in enumerate(topics)])
+        prompt = (
+            f"நீங்கள் 40 ஆண்டு பாரம்பரிய அனுபவம் கொண்ட மூத்த தமிழ் ஜோதிட ஆச்சார்யா (குரு). இன்று தேதி: {today_iso}.\n"
+            + (f"[நேரடி Google Search மூலம் உறுதிப்படுத்தப்பட்ட இன்றைய பஞ்சாங்கம் & கோவில் விசேஷம்]:\n{live_brief}\n\n" if live_brief else "")
+            + f"கீழே கொடுக்கப்பட்டுள்ள இன்றைய 10 தனித்துவமான தலைப்புகளுக்கும் ஆழமான, 100% சாஸ்திரப் பிழையற்ற, ஜோதிடர்கள் மற்றும் புதிய மாணவர்களுக்குப் பயன்படும் பதிவுகளை உருவாக்குங்கள்:\n{topic_list_str}\n\n"
+            f"கட்டாய விதிகள்:\n"
+            f"1. ஒவ்வொரு பதிவிலும் இரண்டு பகுதிகள் இருக்க வேண்டும்:\n"
+            f"   - 'body' (Feed-இல் தெரியும் சுருக்கம்): ஆர்வத்தைத் தூண்டும் சரியாக 3 சுருக்கமான புள்ளிவிவர வரிகள் ('• ' எனத் தொடங்கி '\n' கொண்டு பிரித்து).\n"
+            f"   - 'detailGuide' (பதிவைத் திறந்து படிக்கும் முழு குரு பாடம்): ஒரு அனுபவமிக்க ஜோதிட குரு புதிதாகக் கற்றுக்கொள்ளும் மாணவருக்கு மிக எளிமையாகப் புரியும்படி சொல்லித்தரும் 4 பகுதிகள்:\n"
+            f"     🧠 எளிய விளக்கம் (குரு பாடம்): (3-4 எளிய வாக்கியங்கள்)\n\n"
+            f"     📐 சாஸ்திர விதி & ஜாதக உதாரணம்: (தெளிவான ஜாதக உதாரணத்துடன் 3-4 வாக்கியங்கள்)\n\n"
+            f"     ⚠️ கவனிக்க வேண்டிய தவறுகள்: (ஜோதிடர் தவிர்க்க வேண்டிய 1-2 தவறுகள்)\n\n"
+            f"     🪔 நடைமுறை ஆலோசனை / பரிகாரம்: (பயனுள்ள 1-2 வாக்கியங்கள்)\n"
+            f"2. கிரக ஆட்சி/உச்சம்/நீசம்/பார்வை விதிகளில் 1% கூட தவறு இருக்கக் கூடாது; கற்பனையான கோவில் திருவிழா தேதிகளை எழுத வேண்டாம்.\n"
+            f"3. 10-ஆவது பதிவு cat='quiz' ஆகவும் 'qAns' தெளிவான விடையுடனும் இருக்க வேண்டும்.\n"
+            f"4. கீழ்கண்ட JSON வடிவத்தில் மட்டும் பதில் தாருங்கள்:\n"
+            '{"items":[{"cat":"...","badge":"...","title":"சுருக்கமான கவர்ச்சியான தலைப்பு","body":"• வரி 1\\n• வரி 2\\n• வரி 3","detailGuide":"🧠 எளிய விளக்கம் (குரு பாடம்):\\n...\\n\\n📐 சாஸ்திர விதி & ஜாதக உதாரணம்:\\n...\\n\\n⚠️ கவனிக்க வேண்டிய தவறுகள்:\\n...\\n\\n🪔 நடைமுறை ஆலோசனை / பரிகாரம்:\\n...","qAns":""}],"poll":{"title":"...","caseText":"...","options":["...","...","...","..."],"correctIdx":0,"explain":"..."}}'
+        )
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
+        }
+        for model_id in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={api_key}"
+            try:
+                r = requests.post(url, json=payload, timeout=55)
+                if r.status_code == 200:
+                    txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    parsed = json.loads(txt)
+                    gen_items = parsed.get("items") or []
+                    if isinstance(gen_items, list) and len(gen_items) >= 6:
+                        items = gen_items[:10]
+                        if isinstance(parsed.get("poll"), dict) and len(parsed["poll"].get("options") or []) == 4:
+                            poll = parsed["poll"]
+                        print(f"[DailyAI] Bot v82 Generated {len(items)} deep Guru-Lesson AI posts + Poll via {model_id}!")
+                        break
+            except Exception as e:
+                print(f"[DailyAI] {model_id} fallback ({e})")
+
+    final_items = []
+    for i, it in enumerate(items[:10]):
+        fb = fallback_items[i % len(fallback_items)]
+        final_items.append({
+            "id": f"v82_ai_{today_iso}_{i+1:02d}",
+            "aiGenerated": True,
+            "groundedLive": bool(live_brief),
+            "cat": str(it.get("cat") or fb["cat"]),
+            "badge": str(it.get("badge") or fb["badge"]),
+            "title": str(it.get("title") or fb["title"]),
+            "body": str(it.get("body") or fb["body"]),
+            "detailGuide": str(it.get("detailGuide") or fb["detailGuide"]),
+            "qAns": str(it.get("qAns") or fb["qAns"]),
+            "aiImageDataUrl": post_img_urls[i % len(post_img_urls)]
+        })
+    poll["id"] = f"ai_poll_{today_iso}"
+    poll["aiGenerated"] = True
+    return {"dateStr": today_iso, "items": final_items, "poll": poll}
 
 def main():
     ap = argparse.ArgumentParser()
@@ -670,18 +954,37 @@ def main():
         r.raise_for_status()
         data = r.json()
         today_iso = data.get("date") or "2026-12-23"
-        reels = (data.get("motionReels") or [])[:5]
-        scene_plan = build_daily_scene_plan(today_iso)
+        base_reels = (data.get("motionReels") or [])[:DAILY_VIDEO_COUNT]
+        # Expand to 10 rich daily reels cleanly
+        reels = []
+        for i in range(DAILY_VIDEO_COUNT):
+            bp = DAILY_TOPIC_BLUEPRINTS[i % len(DAILY_TOPIC_BLUEPRINTS)]
+            if i < len(base_reels):
+                reels.append(base_reels[i])
+            else:
+                reels.append({
+                    "title": bp[0],
+                    "badge": bp[1],
+                    "lines": [bp[0]],
+                    "summary": f"{bp[0]} — இயல்பான தமிழ் குரல் மற்றும் கலர் ஸ்கெட்ச் அனிமேஷன் வீடியோ."
+                })
+
+        scene_plan = build_daily_scene_plan(today_iso, DAILY_VIDEO_COUNT)
         published = []
         for idx, reel in enumerate(reels):
             if idx > 0 and os.environ.get("GEMINI_API_KEY", "").strip():
-                print("[TTS] Cooldown 13s before next video...")
-                time.sleep(13)
+                print("[TTS] Cooldown 10s before next video...")
+                time.sleep(10)
             print(f"Rendering daily Color-Sketch video {idx+1}/{len(reels)}...")
             published.append(render_single_video(idx, reel, today_iso, scene_plan[idx]))
         with open(manifest_path, "w", encoding="utf-8") as f:
             json.dump({"date": today_iso, "mp4Videos": published}, f, ensure_ascii=False, indent=2)
         print("Generated manifest:", manifest_path)
+        ai_pack = generate_daily_ai_posts_pack(today_iso, scene_plan)
+        ai_pack_path = os.path.join(OUT_DIR, "daily_ai_pack.json")
+        with open(ai_pack_path, "w", encoding="utf-8") as f:
+            json.dump(ai_pack, f, ensure_ascii=False, indent=2)
+        print("Generated Daily AI Posts pack:", ai_pack_path, f"({len(ai_pack['items'])} posts)")
     else:
         with open(manifest_path, "r", encoding="utf-8") as f:
             payload = json.load(f)
@@ -690,8 +993,15 @@ def main():
         if MASTER_SECRET:
             headers["X-Master-Secret"] = MASTER_SECRET
         r = requests.post(f"{WORKER_URL}/ulagam/publish-daily-videos", headers=headers, json=payload, timeout=30)
-        print("Publish status:", r.status_code, r.text)
+        print("Publish Videos status:", r.status_code, r.text)
         r.raise_for_status()
+        ai_pack_path = os.path.join(OUT_DIR, "daily_ai_pack.json")
+        if os.path.exists(ai_pack_path):
+            with open(ai_pack_path, "r", encoding="utf-8") as f:
+                ai_payload = json.load(f)
+            ai_payload["ownerPhone"] = "7418609681"
+            r2 = requests.post(f"{WORKER_URL}/ulagam/publish-daily-ai", headers=headers, json=ai_payload, timeout=30)
+            print("Publish Daily AI Posts status:", r2.status_code, r2.text)
 
 if __name__ == "__main__":
     main()
