@@ -35,8 +35,8 @@ FONT_EN_BOLD  = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 W, H, FPS = 540, 960, 24
 
 def clean_tamil_text(s):
-    # Strip emojis/unsupported glyphs for clean Tamil font rendering
-    s = re.sub(r"[^\u0B80-\u0BFF0-9A-Za-z\s.,!?:;\-()]", " ", str(s or ""))
+    # Pure Tamil + digits + safe punctuation only (prevents tofu boxes on NotoSansTamil-Bold!)
+    s = re.sub(r"[^\u0B80-\u0BFF0-9\s.,!?:;\-()]", " ", str(s or ""))
     return re.sub(r"\s+", " ", s).strip()
 
 def draw_centered_multiline(draw, lines, font, cx, start_y, fill, line_gap=10, shadow=True, lang="ta"):
@@ -122,7 +122,7 @@ def make_outro_png(out_path):
     draw.line([(120, 360), (W - 120, 360)], fill=(250, 204, 88, 225), width=2)
 
     f_hook = ImageFont.truetype(FONT_TA_SANS, 20, layout_engine=ImageFont.Layout.RAQM)
-    draw_centered_multiline(draw, ["ஜோதிடர்களுக்கான நம்பர் 1", "டிஜிட்டல் ஜோதிடத் தளம்"], f_hook, W / 2, 382, (255, 250, 240, 255), line_gap=10)
+    draw_centered_multiline(draw, ["ஜோதிடர்களுக்கான நம்பர் 1", "டிஜிட்டல் ஆப்"], f_hook, W / 2, 382, (255, 250, 240, 255), line_gap=10)
 
     features = [
         "துல்லிய வாக்கியப் பஞ்சாங்கம் மற்றும் ஜாதகம்",
@@ -168,11 +168,45 @@ def build_bgm_audio(total_sec, bell_times):
     return AudioSegment((arr * 32767).astype(np.int16).tobytes(), frame_rate=sr, sample_width=2, channels=1)
 
 def render_single_video(idx, reel, today_iso):
-    slides = reel.get("slides") or []
-    s1_txt = slides[0] if len(slides) > 0 else reel.get("title", "இன்றைய ஜோதிடச் சிறப்பு")
-    s2_txt = slides[1] if len(slides) > 1 else reel.get("summary", "துல்லியமான வாக்கியப் பஞ்சாங்கம் மற்றும் கிரகப் பெயர்ச்சிப் பலன்கள்.")
-    s3_txt = slides[2] if len(slides) > 2 else "தினசரி ஜோதிட வீடியோக்கள், ஜாதகக் கணிப்பு மற்றும் வாடிக்கையாளர் சேவைகள் அனைத்தும் ஒரே இடத்தில்."
-    outro_spoken = "பவர்டு பை முருகேசன் ஜோதிடம் ஆப்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் தளம். இன்றே நீங்களும் இணைந்திடுங்கள்!"
+    # v75: 2 Videos = Daily Kovil Vishesham / Panchangam, 3 Videos = Deep Jadhagam / Astrology Knowledge (ZERO mid-video promo!)
+    raw_lines = [clean_tamil_text(x) for x in (reel.get("lines") or []) if clean_tamil_text(x)]
+    title_ta = clean_tamil_text(reel.get("title") or "")
+    hook_ta = clean_tamil_text(reel.get("hook") or "")
+    # Fallbacks strictly pure astrology/kovil knowledge (never app promo!)
+    astro_fallbacks = [
+        ("இன்றைய கோவில் விசேஷம் மற்றும் பஞ்சாங்கச் சிறப்பு",
+         "அதிகாலை சுப ஓரையில் தீபம் ஏற்றி இஷ்ட தெய்வத்தை வழிபடுவது மன அமைதியும் காரிய வெற்றியும் தரும்.",
+         "நல்ல நேரம் மற்றும் திதி நட்சத்திரத்தை அறிந்து சுப காரியங்களைத் தொடங்குவது சிறந்தது."),
+        ("இன்றைய விசேஷ வழிபாடு மற்றும் கோவில் பலன்கள்",
+         "புண்ணிய திதி மற்றும் நட்சத்திர நாளில் கோவில் தரிசனம் செய்வது கிரக தோஷங்களைக் குறைக்கும்.",
+         "குடும்ப நலனுக்கும் தொழில் வளர்ச்சிக்கும் இன்றைய சுப நேர வழிபாடு மிகுந்த பலன் தரும்."),
+        ("ஜாதகத்தில் நடப்பு தசா புக்தி பலன் கணிக்கும் சூட்சுமம்",
+         "லக்னாதிபதி பலமும் நடப்பு தசாநாதனின் ஆதிபத்தியமும் இணைந்தே ஒருவருக்கு யோக பலன்களைத் தரும்.",
+         "கோச்சார குரு மற்றும் சனி பார்வையை தசா புக்தியுடன் இணைத்துப் பார்ப்பதே துல்லிய பலன் தரும்."),
+        ("திருமணப் பொருத்தம் மற்றும் களத்திர பாவ ஆய்வு",
+         "நட்சத்திரப் பொருத்தத்துடன் ஏழாம் பாவம், சுக்கிரன் மற்றும் செவ்வாய் பலத்தை ஆய்வு செய்வது மிக அவசியம்.",
+         "தசா சந்திப்பு மற்றும் இருவர் ஜாதகத்தின் லக்ன பலம் ஒத்துப்போனால் இனிய இல்லறம் அமையும்."),
+        ("கிரகப் பெயர்ச்சி மற்றும் வாஸ்து சூட்சுமப் பலன்கள்",
+         "குரு, சனி, ராகு கேது பெயர்ச்சிகள் ராசிக்கு ஏற்ப தொழில், தன வரவு மற்றும் ஆரோக்கியத்தில் மாற்றம் தரும்.",
+         "வீட்டின் ஈசானிய மூலை சுத்தமாகவும் வெளிச்சமாகவும் இருப்பது குடும்பத்திற்கு சுப அதிர்வுகளைத் தரும்.")
+    ]
+    fb1, fb2, fb3 = astro_fallbacks[idx % len(astro_fallbacks)]
+
+    if len(raw_lines) >= 3:
+        s1_txt = (title_ta + ". " + raw_lines[0]) if title_ta and raw_lines[0] not in title_ta else raw_lines[0]
+        s2_txt = raw_lines[1] + ". " + raw_lines[2]
+        s3_txt = raw_lines[3] if len(raw_lines) >= 4 else (hook_ta or fb3)
+    elif len(raw_lines) == 2:
+        s1_txt = title_ta or fb1
+        s2_txt = raw_lines[0]
+        s3_txt = raw_lines[1]
+    else:
+        s1_txt = title_ta or fb1
+        s2_txt = hook_ta or fb2
+        s3_txt = fb3
+
+    # Strictly ~5-second premium closing ONLY at the very end!
+    outro_spoken = "பவர்டு பை முருகேசன் ஜோதிடம் ஆப்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் ஆப்!"
 
     texts = [s1_txt, s2_txt, s3_txt, outro_spoken]
     voice = "ta-IN-ValluvarNeural" if idx % 2 == 0 else "ta-IN-PallaviNeural"
@@ -208,9 +242,12 @@ def render_single_video(idx, reel, today_iso):
     outro_png = os.path.join(TMP_DIR, f"v{idx}_outro.png")
 
     make_header_png(badge, hdr_png)
-    make_subtitle_png(s1_txt, badge, sub1_png)
-    make_subtitle_png(s2_txt, "துல்லிய ஜோதிடக் கணிப்பு", sub2_png)
-    make_subtitle_png(s3_txt, "ஜோதிடர் உலகம் சிறப்பு", sub3_png)
+    b1_lbl = "கோவில் விசேஷம்" if idx < 2 else "ஜோதிட ஆய்வு"
+    b2_lbl = "வழிபாட்டுப் பலன்" if idx < 2 else "ஜாதக சூட்சுமம்"
+    b3_lbl = "இன்றைய சிறப்புப் பலன்" if idx < 2 else "ஜோதிடர் குறிப்பு"
+    make_subtitle_png(s1_txt, b1_lbl, sub1_png)
+    make_subtitle_png(s2_txt, b2_lbl, sub2_png)
+    make_subtitle_png(s3_txt, b3_lbl, sub3_png)
     make_outro_png(outro_png)
 
     img1 = IMG_TEMPLE if idx % 2 == 0 else IMG_ZODIAC
