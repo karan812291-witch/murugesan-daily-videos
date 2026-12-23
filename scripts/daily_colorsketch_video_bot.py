@@ -155,41 +155,41 @@ def shape_natural_tamil_speech(text):
     t = re.sub(r",\s*,", ",", t)
     return t
 
-def synth_gemini_natural_wav(text, out_wav, voice_name="Charon", style_hint=""):
-    """Tier-1 Ultra-Natural Human Tamil Voice via Gemini 2.5 Flash Native TTS (optional GEMINI_API_KEY)."""
+def polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3):
+    """Uses Gemini 2.5 Flash (fast text API) to rewrite choppy keywords/dates into 3 fluent, natural spoken Tamil sentences for native Tamil narration."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    topic_type = "தினசரி கோவில் விசேஷம் மற்றும் வழிபாட்டுப் பலன்" if idx < 2 else "ஜோதிடம், ஜாதகம், தசா-புக்தி மற்றும் கிரகப் பலன்"
+    raw_info = " | ".join([x for x in ([title_ta] + raw_lines + [hook_ta]) if x])
     if not api_key:
-        return False
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={api_key}"
-    prompt_dir = style_hint or "Speak warmly, naturally, and expressively like a respected Tamil astrology presenter with gentle human breathing and calm studio tone"
+        return [fb1, fb2, fb3]
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    prompt = (
+        f"நீங்கள் தமிழ்நாட்டின் பிரபலமான, இனிமையாகப் பேசும் ஜோதிட மற்றும் ஆன்மிக நிகழ்ச்சி தொகுப்பாளர்.\n"
+        f"கீழே உள்ள தகவலை வைத்து '{topic_type}' என்ற தலைப்பில் 15 வினாடி தமிழ் வீடியோவிற்கு 3 இயல்பான, இனிமையான, முழுமையான பேச்சுத் தமிழ் வாக்கியங்கள் எழுதுங்கள்.\n"
+        f"விதிகள்:\n"
+        f"1. ஒவ்வொரு வாக்கியமும் 10 முதல் 15 தமிழ் வார்த்தைகளுக்குள், சரளமாகப் பேசுவது போல் இருக்க வேண்டும்.\n"
+        f"2. எண்கள்/தேதி வடிவம் (24-12-2026), ஆங்கில வார்த்தைகள், முக்காற்புள்ளி (:), அல்லது 'பஞ்சாங்கத் தேதிகளுடன் சரிபார்க்கப்பட்டது' போன்ற தொழில்நுட்ப வார்த்தைகளைத் தவிர்க்கவும்.\n"
+        f"3. முதல் வாக்கியம் 'வணக்கம்!' எனத் தொடங்கி இன்றைய சிறப்பைச் சொல்ல வேண்டும்; இரண்டாவது வாக்கியம் அதன் ஆழமான பலன்/சூட்சுமத்தைச் சொல்ல வேண்டும்; மூன்றாவது வாக்கியம் நேயர்களுக்குப் பயனுள்ள வழிபாட்டு/ஜோதிட ஆலோசனையைச் சொல்ல வேண்டும்.\n"
+        f"4. இந்த 3 வாக்கியங்களில் ஆப் விளம்பரம் எதுவும் சேர்க்க வேண்டாம்.\n"
+        f"5. JSON array ஆக மட்டும் பதில் தாருங்கள்: [\"வாக்கியம் 1\", \"வாக்கியம் 2\", \"வாக்கியம் 3\"]\n\n"
+        f"தகவல்: {raw_info or fb1 + ' ' + fb2}"
+    )
     payload = {
-        "contents": [{"parts": [{"text": f"{prompt_dir}:\n\n{shape_natural_tamil_speech(text)}"}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": voice_name}
-                }
-            }
-        }
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
     }
     try:
-        r = requests.post(url, json=payload, timeout=45)
-        if r.status_code != 200:
-            print(f"[TTS] Gemini TTS HTTP {r.status_code}, falling back to Studio-Mastered Voice")
-            return False
-        data = r.json()
-        parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-        inline = next((p.get("inlineData") for p in parts if p.get("inlineData")), None)
-        if not inline or not inline.get("data"):
-            return False
-        raw_pcm = base64.b64decode(inline["data"])
-        seg = AudioSegment(raw_pcm, sample_width=2, frame_rate=24000, channels=1)
-        seg.export(out_wav, format="wav")
-        return True
+        r = requests.post(url, json=payload, timeout=20)
+        if r.status_code == 200:
+            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            arr = json.loads(txt)
+            if isinstance(arr, list) and len(arr) >= 3:
+                cleaned = [clean_tamil_text(x) for x in arr[:3] if clean_tamil_text(x)]
+                if len(cleaned) == 3:
+                    return cleaned
     except Exception as e:
-        print(f"[TTS] Gemini TTS fallback ({e})")
-        return False
+        print(f"[Script] Gemini polish fallback ({e})")
+    return [fb1, fb2, fb3]
 
 async def synth_tamil_mp3(text, out_mp3, voice="ta-IN-ValluvarNeural", rate="+1%", pitch="-2Hz"):
     comm = edge_tts.Communicate(shape_natural_tamil_speech(text), voice=voice, rate=rate, pitch=pitch)
@@ -270,56 +270,37 @@ def render_single_video(idx, reel, today_iso):
     ]
     fb1, fb2, fb3 = astro_fallbacks[idx % len(astro_fallbacks)]
 
-    if len(raw_lines) >= 3:
-        s1_txt = (title_ta + ". " + raw_lines[0]) if title_ta and raw_lines[0] not in title_ta else raw_lines[0]
-        s2_txt = raw_lines[1] + ". " + raw_lines[2]
-        s3_txt = raw_lines[3] if len(raw_lines) >= 4 else (hook_ta or fb3)
-    elif len(raw_lines) == 2:
-        s1_txt = title_ta or fb1
-        s2_txt = raw_lines[0]
-        s3_txt = raw_lines[1]
-    else:
-        s1_txt = title_ta or fb1
-        s2_txt = hook_ta or fb2
-        s3_txt = fb3
+    # v77: Transform choppy keywords/dates into 3 fluent, natural conversational Tamil presenter sentences!
+    s1_txt, s2_txt, s3_txt = polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3)
 
-    # Strictly ~5-second premium closing ONLY at the very end (natural spoken Tamil flow)!
+    # Strictly ~5-second premium closing ONLY at the very end (fluent Tamil phrasing)!
     outro_spoken = "முருகேசன் ஜோதிடம்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் ஆப்!"
 
     texts = [s1_txt, s2_txt, s3_txt, outro_spoken]
+    # Use 100% native Tamil voice consistently from start to end (zero foreign accent, zero mid-video voice switching!)
     is_male = (idx % 2 == 0)
     voice = "ta-IN-ValluvarNeural" if is_male else "ta-IN-PallaviNeural"
-    gemini_voices = ["Charon", "Aoede", "Fenrir", "Kore", "Puck"]
-    g_voice = gemini_voices[idx % len(gemini_voices)]
-    style_hints = [
-        "Speak warmly and clearly like a respected Tamil devotional and astrology host opening today's episode",
-        "Speak naturally in a calm, knowledgeable human Tamil voice with gentle pauses",
-        "Speak warmly and reassuringly like a senior Tamil astrologer sharing a practical insight",
-        "Speak proudly, warmly, and clearly like a premium Tamil broadcast closing announcement"
-    ]
     edge_prosody = [
-        ("+0%", "-2Hz" if is_male else "-1Hz"),
-        ("+2%", "-2Hz" if is_male else "-1Hz"),
-        ("+1%", "-3Hz" if is_male else "-2Hz"),
-        ("+0%", "-1Hz" if is_male else "+0Hz"),
+        ("+3%", "-1Hz" if is_male else "+0Hz"),
+        ("+4%", "-1Hz" if is_male else "+0Hz"),
+        ("+3%", "-2Hz" if is_male else "-1Hz"),
+        ("+2%", "+0Hz"),
     ]
 
-    voice_full = AudioSegment.silent(duration=320, frame_rate=44100).set_channels(2)
+    voice_full = AudioSegment.silent(duration=280, frame_rate=44100).set_channels(2)
     ts = []
     for k, txt in enumerate(texts):
         seg_raw_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_raw.wav")
         seg_master_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_master.wav")
-        used_gemini = synth_gemini_natural_wav(txt, seg_raw_wav, voice_name=g_voice, style_hint=style_hints[k])
-        if not used_gemini:
-            seg_mp3 = os.path.join(TMP_DIR, f"v{idx}_s{k}.mp3")
-            r_val, p_val = edge_prosody[k]
-            asyncio.run(synth_tamil_mp3(txt, seg_mp3, voice=voice, rate=r_val, pitch=p_val))
-            AudioSegment.from_mp3(seg_mp3).set_frame_rate(44100).set_channels(1).export(seg_raw_wav, format="wav")
+        seg_mp3 = os.path.join(TMP_DIR, f"v{idx}_s{k}.mp3")
+        r_val, p_val = edge_prosody[k]
+        asyncio.run(synth_tamil_mp3(txt, seg_mp3, voice=voice, rate=r_val, pitch=p_val))
+        AudioSegment.from_mp3(seg_mp3).set_frame_rate(44100).set_channels(1).export(seg_raw_wav, format="wav")
         master_voice_studio_wav(seg_raw_wav, seg_master_wav)
         seg = AudioSegment.from_wav(seg_master_wav).set_frame_rate(44100).set_channels(2)
-        st = max(0, detect_leading_silence(seg, silence_threshold=-38.0) - 45)
-        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-38.0) - 85)
-        gap_ms = 380 if k < 2 else (460 if k == 2 else 950)
+        st = max(0, detect_leading_silence(seg, silence_threshold=-38.0) - 40)
+        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-38.0) - 70)
+        gap_ms = 280 if k < 2 else (360 if k == 2 else 850)
         seg = seg[st:len(seg) - en] + AudioSegment.silent(duration=gap_ms, frame_rate=44100).set_channels(2)
         t0 = len(voice_full) / 1000.0
         voice_full += seg
