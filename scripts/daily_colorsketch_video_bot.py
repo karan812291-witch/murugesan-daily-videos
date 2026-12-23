@@ -418,6 +418,7 @@ def main():
     else:
         with open(manifest_path, "r", encoding="utf-8") as f:
             payload = json.load(f)
+        payload["ownerPhone"] = "7418609681"
         headers = {"Content-Type": "application/json", "User-Agent": UA}
         if MASTER_SECRET:
             headers["X-Master-Secret"] = MASTER_SECRET
