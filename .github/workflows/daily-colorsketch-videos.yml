@@ -1,0 +1,67 @@
+name: Daily Color-Sketch Tamil Astrology Videos (Murugesan Jodhidam)
+
+on:
+  schedule:
+    # 100% Automatic every morning at 5:15 AM IST (23:45 UTC previous day)
+    - cron: '45 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-daily-videos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg and Tamil Noto Fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra fonts-dejavu-core
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install edge-tts pillow pydub numpy requests
+
+      - name: Generate 5 Daily Color-Sketch Tamil MP4 Videos
+        env:
+          WORKER_BASE_URL: https://murugesan-razorpay-worker.karan812291.workers.dev
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          python3 scripts/daily_colorsketch_video_bot.py --mode generate
+
+      - name: Upload Today's 5 MP4s & Auto-Delete Releases Older Than 3 Days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TODAY_TAG=$(python3 -c "import json; d=json.load(open('out_daily_videos/manifest.json'))['date']; print('daily-colorsketch-' + d)")
+          echo "Publishing release tag: $TODAY_TAG"
+          gh release delete "$TODAY_TAG" --yes --cleanup-tag || true
+          git tag -f "$TODAY_TAG"
+          git push -f origin "$TODAY_TAG"
+          gh release create "$TODAY_TAG" out_daily_videos/*.mp4 out_daily_videos/*.jpg \
+            --title "Daily Color-Sketch Astrology Videos ($TODAY_TAG)" \
+            --notes "Automated daily 5 Tamil Color-Sketch animated MP4 videos (3-day auto-retention)."
+
+          # Auto-Delete all daily-colorsketch-* releases & tags older than the latest 3 days!
+          OLD_TAGS=$(gh release list --limit 30 --json tagName -q '.[].tagName' | grep '^daily-colorsketch-' | sort -r | tail -n +4 || true)
+          for OLD_TAG in $OLD_TAGS; do
+            echo "Auto-deleting expired release (>3 days): $OLD_TAG"
+            gh release delete "$OLD_TAG" --yes --cleanup-tag || true
+          done
+
+      - name: Publish 3-Day Rolling MP4 Feed to Murugesan Jodhidam Live App
+        env:
+          WORKER_BASE_URL: https://murugesan-razorpay-worker.karan812291.workers.dev
+          MASTER_ADMIN_SECRET: ${{ secrets.MASTER_ADMIN_SECRET }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          python3 scripts/daily_colorsketch_video_bot.py --mode publish

@@ -1,0 +1,290 @@
+import os
+import re
+import json
+import math
+import asyncio
+import argparse
+import textwrap
+import subprocess
+import requests
+import numpy as np
+import edge_tts
+from pydub import AudioSegment
+from pydub.silence import detect_leading_silence
+from PIL import Image, ImageDraw, ImageFont
+
+WORKER_URL = os.environ.get("WORKER_BASE_URL", "https://murugesan-razorpay-worker.karan812291.workers.dev").rstrip("/")
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "karan812291-witch/murugesan-ai-agents")
+MASTER_SECRET = os.environ.get("MASTER_ADMIN_SECRET", "").strip()
+UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+
+ASSETS_DIR = os.path.join(os.path.dirname(__file__), "..", "assets")
+OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "out_daily_videos")
+TMP_DIR = os.path.join(os.path.dirname(__file__), "..", "tmp_daily_videos")
+os.makedirs(OUT_DIR, exist_ok=True)
+os.makedirs(TMP_DIR, exist_ok=True)
+
+IMG_TEMPLE = os.path.join(ASSETS_DIR, "colorsketch_temple.png")
+IMG_ZODIAC = os.path.join(ASSETS_DIR, "colorsketch_zodiac.png")
+IMG_OUTRO  = os.path.join(ASSETS_DIR, "colorsketch_outro.png")
+
+FONT_TA_SANS  = "/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf"
+FONT_TA_SERIF = "/usr/share/fonts/truetype/noto/NotoSerifTamil-Bold.ttf"
+FONT_EN_BOLD  = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+W, H, FPS = 540, 960, 24
+
+def clean_tamil_text(s):
+    # Strip emojis/unsupported glyphs for clean Tamil font rendering
+    s = re.sub(r"[^\u0B80-\u0BFF0-9A-Za-z\s.,!?:;\-()]", " ", str(s or ""))
+    return re.sub(r"\s+", " ", s).strip()
+
+def draw_centered_multiline(draw, lines, font, cx, start_y, fill, line_gap=10, shadow=True, lang="ta"):
+    y = start_y
+    for line in lines:
+        bbox = draw.textbbox((0, 0), line, font=font, language=lang)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        x = cx - tw / 2
+        if shadow:
+            draw.text((x + 2, y + 2), line, font=font, fill=(0, 0, 0, 195), language=lang)
+        draw.text((x, y), line, font=font, fill=fill, language=lang)
+        y += th + line_gap
+    return y
+
+def wrap_tamil(text, max_chars=28, max_lines=3):
+    words = clean_tamil_text(text).split(" ")
+    lines, cur = [], ""
+    for w in words:
+        if not w:
+            continue
+        if len(cur) + len(w) + 1 <= max_chars:
+            cur = (cur + " " + w).strip()
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+        if len(lines) >= max_lines - 1 and len(cur) >= max_chars - 2:
+            break
+    if cur and len(lines) < max_lines:
+        lines.append(cur)
+    return lines or ["முருகேசன் ஜோதிடம்"]
+
+def make_header_png(badge_text, out_path):
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    px, py, pw, ph = 34, 30, W - 68, 46
+    draw.rounded_rectangle([px, py, px + pw, py + ph], radius=23, fill=(58, 10, 18, 220), outline=(245, 199, 86, 240), width=2)
+    f = ImageFont.truetype(FONT_TA_SANS, 14, layout_engine=ImageFont.Layout.RAQM)
+    label = clean_tamil_text(badge_text)[:28] + " - முருகேசன் ஜோதிடம்"
+    draw_centered_multiline(draw, [label], f, W / 2, py + 12, (255, 238, 184, 255))
+    img.save(out_path)
+
+def make_subtitle_png(text, badge_text, out_path):
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    for row in range(H - 320, H):
+        alpha = int(225 * ((row - (H - 320)) / 320.0) ** 1.35)
+        draw.line([(0, row), (W, row)], fill=(20, 4, 8, alpha))
+
+    bx, by, bw, bh = 26, H - 246, W - 52, 174
+    draw.rounded_rectangle([bx, by, bx + bw, by + bh], radius=18, fill=(48, 8, 16, 232), outline=(242, 194, 76, 245), width=2)
+
+    tag_w, tag_h = 250, 30
+    tag_x, tag_y = (W - tag_w) // 2, by - 15
+    draw.rounded_rectangle([tag_x, tag_y, tag_x + tag_w, tag_y + tag_h], radius=15, fill=(224, 152, 26, 255), outline=(255, 238, 172, 255), width=2)
+    f_badge = ImageFont.truetype(FONT_TA_SANS, 13, layout_engine=ImageFont.Layout.RAQM)
+    draw_centered_multiline(draw, [clean_tamil_text(badge_text)[:24] or "நேரடிப் பஞ்சாங்கச் சிறப்பு"], f_badge, W / 2, tag_y + 5, (36, 6, 10, 255), shadow=False)
+
+    f_sub = ImageFont.truetype(FONT_TA_SANS, 16, layout_engine=ImageFont.Layout.RAQM)
+    draw_centered_multiline(draw, wrap_tamil(text, 30, 3), f_sub, W / 2, by + 34, (255, 250, 235, 255), line_gap=14)
+
+    f_wm = ImageFont.truetype(FONT_TA_SANS, 12, layout_engine=ImageFont.Layout.RAQM)
+    draw_centered_multiline(draw, ["முருகேசன் ஜோதிடம் செயலி - ஜோதிடர் உலகம்"], f_wm, W / 2, H - 52, (248, 210, 112, 242))
+    img.save(out_path)
+
+def make_outro_png(out_path):
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle([46, 126, W - 46, H - 126], radius=18, fill=(32, 4, 10, 158))
+
+    pw, ph = 186, 36
+    px, py = (W - pw) // 2, 156
+    draw.rounded_rectangle([px, py, px + pw, py + ph], radius=18, fill=(242, 188, 60, 56), outline=(248, 204, 92, 245), width=2)
+    f_pow = ImageFont.truetype(FONT_EN_BOLD, 16)
+    draw_centered_multiline(draw, ["POWERED BY"], f_pow, W / 2, py + 8, (255, 224, 128, 255), lang="en")
+
+    f_title = ImageFont.truetype(FONT_TA_SERIF, 35, layout_engine=ImageFont.Layout.RAQM)
+    draw_centered_multiline(draw, ["முருகேசன்", "ஜோதிடம்"], f_title, W / 2, 210, (255, 236, 162, 255), line_gap=8)
+
+    f_app = ImageFont.truetype(FONT_EN_BOLD, 21)
+    draw_centered_multiline(draw, ["MOBILE APP"], f_app, W / 2, 322, (250, 202, 78, 255), lang="en")
+
+    draw.line([(120, 360), (W - 120, 360)], fill=(250, 204, 88, 225), width=2)
+
+    f_hook = ImageFont.truetype(FONT_TA_SANS, 20, layout_engine=ImageFont.Layout.RAQM)
+    draw_centered_multiline(draw, ["ஜோதிடர்களுக்கான நம்பர் 1", "டிஜிட்டல் ஜோதிடத் தளம்"], f_hook, W / 2, 382, (255, 250, 240, 255), line_gap=10)
+
+    features = [
+        "துல்லிய வாக்கியப் பஞ்சாங்கம் மற்றும் ஜாதகம்",
+        "தினசரி கலர் ஸ்கெட்ச் ஜோதிட வீடியோக்கள்",
+        "ஜோதிடர் உலகம் மற்றும் டிஜிட்டல் கார்டு",
+    ]
+    f_feat = ImageFont.truetype(FONT_TA_SANS, 14, layout_engine=ImageFont.Layout.RAQM)
+    fy = 480
+    for feat in features:
+        draw.rounded_rectangle([58, fy, W - 58, fy + 44], radius=12, fill=(58, 10, 20, 228), outline=(240, 190, 76, 210), width=2)
+        draw.ellipse([72, fy + 17, 81, fy + 26], fill=(248, 202, 76, 255))
+        draw_centered_multiline(draw, [feat], f_feat, W / 2 + 8, fy + 12, (255, 243, 210, 255))
+        fy += 56
+
+    cta_x, cta_y, cta_w, cta_h = 62, 684, W - 124, 86
+    draw.rounded_rectangle([cta_x, cta_y, cta_x + cta_w, cta_y + cta_h], radius=20, fill=(238, 178, 44, 255), outline=(255, 246, 204, 255), width=2)
+    f_cta1 = ImageFont.truetype(FONT_TA_SANS, 19, layout_engine=ImageFont.Layout.RAQM)
+    f_cta2 = ImageFont.truetype(FONT_TA_SANS, 20, layout_engine=ImageFont.Layout.RAQM)
+    draw_centered_multiline(draw, ["இன்றே நீங்களும் இணையுங்கள்!"], f_cta1, W / 2, cta_y + 13, (42, 6, 10, 255), shadow=False)
+    draw_centered_multiline(draw, ["தொடர்பு: 7418609681"], f_cta2, W / 2, cta_y + 46, (42, 6, 10, 255), shadow=False)
+    img.save(out_path)
+
+async def synth_tamil_mp3(text, out_mp3, voice="ta-IN-ValluvarNeural"):
+    comm = edge_tts.Communicate(text, voice=voice, rate="-4%")
+    await comm.save(out_mp3)
+
+def build_bgm_audio(total_sec, bell_times):
+    sr = 24000
+    n = int(total_sec * sr)
+    t = np.linspace(0, total_sec, n, endpoint=False)
+    drone = (
+        0.45 * np.sin(2 * np.pi * 146.83 * t)
+        + 0.30 * np.sin(2 * np.pi * 220.00 * t)
+        + 0.18 * np.sin(2 * np.pi * 293.66 * t)
+    ) * (0.85 + 0.15 * np.sin(2 * np.pi * 0.25 * t))
+    bells = np.zeros_like(t)
+    for bt in bell_times:
+        mask = t >= bt
+        dt = t[mask] - bt
+        bells[mask] += 0.55 * np.sin(2 * np.pi * 880.0 * dt) * np.exp(-1.6 * dt) + 0.25 * np.sin(2 * np.pi * 1760.0 * dt) * np.exp(-2.8 * dt)
+    arr = (0.042 * drone + 0.05 * bells)
+    arr = np.clip(arr * np.minimum(1.0, t / 0.6) * np.minimum(1.0, (total_sec - t) / 1.0), -0.95, 0.95)
+    return AudioSegment((arr * 32767).astype(np.int16).tobytes(), frame_rate=sr, sample_width=2, channels=1)
+
+def render_single_video(idx, reel, today_iso):
+    slides = reel.get("slides") or []
+    s1_txt = slides[0] if len(slides) > 0 else reel.get("title", "இன்றைய ஜோதிடச் சிறப்பு")
+    s2_txt = slides[1] if len(slides) > 1 else reel.get("summary", "துல்லியமான வாக்கியப் பஞ்சாங்கம் மற்றும் கிரகப் பெயர்ச்சிப் பலன்கள்.")
+    s3_txt = slides[2] if len(slides) > 2 else "தினசரி ஜோதிட வீடியோக்கள், ஜாதகக் கணிப்பு மற்றும் வாடிக்கையாளர் சேவைகள் அனைத்தும் ஒரே இடத்தில்."
+    outro_spoken = "பவர்டு பை முருகேசன் ஜோதிடம் ஆப்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் தளம். இன்றே நீங்களும் இணைந்திடுங்கள்!"
+
+    texts = [s1_txt, s2_txt, s3_txt, outro_spoken]
+    voice = "ta-IN-ValluvarNeural" if idx % 2 == 0 else "ta-IN-PallaviNeural"
+    voice_full = AudioSegment.silent(duration=300, frame_rate=24000)
+    ts = []
+    for k, txt in enumerate(texts):
+        seg_mp3 = os.path.join(TMP_DIR, f"v{idx}_s{k}.mp3")
+        asyncio.run(synth_tamil_mp3(txt, seg_mp3, voice=voice))
+        seg = AudioSegment.from_mp3(seg_mp3).set_frame_rate(24000).set_channels(1)
+        st = max(0, detect_leading_silence(seg, silence_threshold=-36.0) - 50)
+        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-36.0) - 80)
+        seg = seg[st:len(seg) - en] + AudioSegment.silent(duration=320 if k < 3 else 1000, frame_rate=24000)
+        t0 = len(voice_full) / 1000.0
+        voice_full += seg
+        t1 = len(voice_full) / 1000.0
+        ts.append((t0, t1))
+
+    total_sec = max(21.0, len(voice_full) / 1000.0)
+    if len(voice_full) / 1000.0 < 21.0:
+        voice_full += AudioSegment.silent(duration=int((21.0 - len(voice_full) / 1000.0) * 1000), frame_rate=24000)
+        ts[-1] = (ts[-1][0], total_sec)
+
+    bgm = build_bgm_audio(total_sec, [0.15, ts[1][0], ts[3][0]])
+    mixed = voice_full.apply_gain(-1.0 - voice_full.max_dBFS).overlay(bgm)
+    mix_wav = os.path.join(TMP_DIR, f"v{idx}_mix.wav")
+    mixed.export(mix_wav, format="wav")
+
+    badge = reel.get("badge") or "நேரடிப் பஞ்சாங்கச் சிறப்பு"
+    hdr_png = os.path.join(TMP_DIR, f"v{idx}_hdr.png")
+    sub1_png = os.path.join(TMP_DIR, f"v{idx}_sub1.png")
+    sub2_png = os.path.join(TMP_DIR, f"v{idx}_sub2.png")
+    sub3_png = os.path.join(TMP_DIR, f"v{idx}_sub3.png")
+    outro_png = os.path.join(TMP_DIR, f"v{idx}_outro.png")
+
+    make_header_png(badge, hdr_png)
+    make_subtitle_png(s1_txt, badge, sub1_png)
+    make_subtitle_png(s2_txt, "துல்லிய ஜோதிடக் கணிப்பு", sub2_png)
+    make_subtitle_png(s3_txt, "ஜோதிடர் உலகம் சிறப்பு", sub3_png)
+    make_outro_png(outro_png)
+
+    img1 = IMG_TEMPLE if idx % 2 == 0 else IMG_ZODIAC
+    img2 = IMG_ZODIAC if idx % 2 == 0 else IMG_TEMPLE
+
+    xf = 0.5
+    t_s1_end, t_s2_end = ts[1][0], ts[3][0]
+    d1, d2, d3 = t_s1_end + xf, (t_s2_end - t_s1_end) + xf, (total_sec - t_s2_end) + 0.2
+    c1, c2, c3 = os.path.join(TMP_DIR, f"v{idx}_c1.mp4"), os.path.join(TMP_DIR, f"v{idx}_c2.mp4"), os.path.join(TMP_DIR, f"v{idx}_c3.mp4")
+
+    subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", img1, "-vf", f"scale=810:1440:force_original_aspect_ratio=increase,crop=810:1440,zoompan=z='min(zoom+0.0005,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)-on*0.14':d={int(d1*FPS)}:s={W}x{H}:fps={FPS},format=yuv420p", "-t", f"{d1:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", c1], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", img2, "-vf", f"scale=810:1440:force_original_aspect_ratio=increase,crop=810:1440,zoompan=z='if(eq(on,1),1.12,max(zoom-0.00035,1.0))':x='iw/2-(iw/zoom/2)+sin(on/40)*8':y='ih/2-(ih/zoom/2)':d={int(d2*FPS)}:s={W}x{H}:fps={FPS},format=yuv420p", "-t", f"{d2:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", c2], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", IMG_OUTRO, "-vf", f"scale=810:1440:force_original_aspect_ratio=increase,crop=810:1440,zoompan=z='min(zoom+0.0003,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={int(d3*FPS)}:s={W}x{H}:fps={FPS},format=yuv420p", "-t", f"{d3:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", c3], check=True)
+
+    fc = (
+        f"[0:v][1:v]xfade=transition=fade:duration={xf}:offset={t_s1_end:.3f}[v01];"
+        f"[v01][2:v]xfade=transition=fade:duration={xf}:offset={t_s2_end:.3f}[vbase];"
+        f"[vbase][3:v]overlay=0:0:enable='lt(t,{ts[3][0]:.3f})'[vhdr];"
+        f"[vhdr][4:v]overlay=0:0:enable='between(t,{ts[0][0]:.3f},{ts[0][1]:.3f})'[vs1];"
+        f"[vs1][5:v]overlay=0:0:enable='between(t,{ts[1][0]:.3f},{ts[1][1]:.3f})'[vs2];"
+        f"[vs2][6:v]overlay=0:0:enable='between(t,{ts[2][0]:.3f},{ts[2][1]:.3f})'[vs3];"
+        f"[vs3][7:v]overlay=0:0:enable='gte(t,{ts[3][0]:.3f})'[vfinal]"
+    )
+    out_mp4 = os.path.join(OUT_DIR, f"daily_colorsketch_{idx+1:02d}.mp4")
+    out_jpg = os.path.join(OUT_DIR, f"daily_colorsketch_{idx+1:02d}.jpg")
+    subprocess.run([
+        "ffmpeg", "-y", "-i", c1, "-i", c2, "-i", c3,
+        "-i", hdr_png, "-i", sub1_png, "-i", sub2_png, "-i", sub3_png, "-i", outro_png, "-i", mix_wav,
+        "-filter_complex", fc, "-map", "[vfinal]", "-map", "8:a",
+        "-c:v", "libx264", "-profile:v", "main", "-level", "3.1", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "26",
+        "-c:a", "aac", "-b:a", "96k", "-ar", "44100", "-movflags", "+faststart", "-shortest", out_mp4
+    ], check=True)
+    subprocess.run(["ffmpeg", "-y", "-ss", "2.0", "-i", out_mp4, "-vframes", "1", "-q:v", "3", out_jpg], check=True)
+
+    rel_base = f"https://github.com/{GITHUB_REPO}/releases/download/daily-colorsketch-{today_iso}"
+    return {
+        "id": f"cs_{today_iso}_{idx+1:02d}",
+        "title": reel.get("title") or f"இன்றைய ஜோதிடச் சிறப்பு வீடியோ #{idx+1}",
+        "summary": reel.get("summary") or "கலர் ஸ்கெட்ச் அனிமேஷன், தமிழ் குரல் மற்றும் சப்டைட்டிலுடன் நேரடிப் பஞ்சாங்க சரிபார்ப்பு வீடியோ.",
+        "badge": reel.get("badge") or "🎨 கலர் ஸ்கெட்ச் வீடியோ",
+        "date": today_iso,
+        "durationSec": int(round(total_sec)),
+        "mp4Url": f"{rel_base}/daily_colorsketch_{idx+1:02d}.mp4",
+        "posterUrl": f"{rel_base}/daily_colorsketch_{idx+1:02d}.jpg"
+    }
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["generate", "publish"], required=True)
+    args = ap.parse_args()
+    manifest_path = os.path.join(OUT_DIR, "manifest.json")
+
+    if args.mode == "generate":
+        r = requests.get(f"{WORKER_URL}/ulagam/daily-videos?force=1", headers={"User-Agent": UA}, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+        today_iso = data.get("date") or "2026-12-23"
+        reels = (data.get("motionReels") or [])[:5]
+        published = []
+        for idx, reel in enumerate(reels):
+            print(f"Rendering daily Color-Sketch video {idx+1}/{len(reels)}...")
+            published.append(render_single_video(idx, reel, today_iso))
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump({"date": today_iso, "mp4Videos": published}, f, ensure_ascii=False, indent=2)
+        print("Generated manifest:", manifest_path)
+    else:
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        headers = {"Content-Type": "application/json", "User-Agent": UA}
+        if MASTER_SECRET:
+            headers["X-Master-Secret"] = MASTER_SECRET
+        r = requests.post(f"{WORKER_URL}/ulagam/publish-daily-videos", headers=headers, json=payload, timeout=30)
+        print("Publish status:", r.status_code, r.text)
+        r.raise_for_status()
+
+if __name__ == "__main__":
+    main()
