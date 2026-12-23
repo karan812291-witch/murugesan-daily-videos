@@ -35,6 +35,7 @@ jobs:
         env:
           WORKER_BASE_URL: https://murugesan-razorpay-worker.karan812291.workers.dev
           GITHUB_REPO: ${{ github.repository }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python3 scripts/daily_colorsketch_video_bot.py --mode generate
 

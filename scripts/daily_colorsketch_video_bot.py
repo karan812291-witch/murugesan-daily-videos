@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import base64
 import math
 import asyncio
 import argparse
@@ -15,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 WORKER_URL = os.environ.get("WORKER_BASE_URL", "https://murugesan-razorpay-worker.karan812291.workers.dev").rstrip("/")
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "karan812291-witch/murugesan-ai-agents")
-MASTER_SECRET = os.environ.get("MASTER_ADMIN_SECRET", "").strip()
+MASTER_SECRET = os.environ.get("MASTER_ADMIN_SECRET", "").strip().strip()
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 
 ASSETS_DIR = os.path.join(os.path.dirname(__file__), "..", "assets")
@@ -145,27 +146,104 @@ def make_outro_png(out_path):
     draw_centered_multiline(draw, ["தொடர்பு: 7418609681"], f_cta2, W / 2, cta_y + 46, (42, 6, 10, 255), shadow=False)
     img.save(out_path)
 
-async def synth_tamil_mp3(text, out_mp3, voice="ta-IN-ValluvarNeural"):
-    comm = edge_tts.Communicate(text, voice=voice, rate="-4%")
+def shape_natural_tamil_speech(text):
+    """Add subtle natural breathing pauses so Tamil narration flows like a human anchor."""
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    t = t.replace(" மற்றும் ", ", மற்றும் ")
+    t = t.replace(" ஆனால் ", ", ஆனால் ")
+    t = t.replace(" எனவே ", ", எனவே ")
+    t = re.sub(r",\s*,", ",", t)
+    return t
+
+def synth_gemini_natural_wav(text, out_wav, voice_name="Charon", style_hint=""):
+    """Tier-1 Ultra-Natural Human Tamil Voice via Gemini 2.5 Flash Native TTS (optional GEMINI_API_KEY)."""
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return False
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={api_key}"
+    prompt_dir = style_hint or "Speak warmly, naturally, and expressively like a respected Tamil astrology presenter with gentle human breathing and calm studio tone"
+    payload = {
+        "contents": [{"parts": [{"text": f"{prompt_dir}:\n\n{shape_natural_tamil_speech(text)}"}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voice_name}
+                }
+            }
+        }
+    }
+    try:
+        r = requests.post(url, json=payload, timeout=45)
+        if r.status_code != 200:
+            print(f"[TTS] Gemini TTS HTTP {r.status_code}, falling back to Studio-Mastered Voice")
+            return False
+        data = r.json()
+        parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+        inline = next((p.get("inlineData") for p in parts if p.get("inlineData")), None)
+        if not inline or not inline.get("data"):
+            return False
+        raw_pcm = base64.b64decode(inline["data"])
+        seg = AudioSegment(raw_pcm, sample_width=2, frame_rate=24000, channels=1)
+        seg.export(out_wav, format="wav")
+        return True
+    except Exception as e:
+        print(f"[TTS] Gemini TTS fallback ({e})")
+        return False
+
+async def synth_tamil_mp3(text, out_mp3, voice="ta-IN-ValluvarNeural", rate="+1%", pitch="-2Hz"):
+    comm = edge_tts.Communicate(shape_natural_tamil_speech(text), voice=voice, rate=rate, pitch=pitch)
     await comm.save(out_mp3)
 
+def master_voice_studio_wav(in_wav, out_wav):
+    """Broadcast Studio Vocal Mastering: removes robotic metallic harshness (3.2k/6.2kHz), adds warm chest resonance + micro studio room ambience."""
+    af = (
+        "aresample=44100,"
+        "highpass=f=85,"
+        "equalizer=f=210:t=q:w=1.2:g=2.4,"
+        "equalizer=f=3200:t=q:w=1.8:g=-2.6,"
+        "equalizer=f=6200:t=q:w=2.0:g=-3.0,"
+        "highshelf=f=9500:g=1.4,"
+        "acompressor=threshold=-18dB:ratio=2.4:attack=12:release=120:makeup=2,"
+        "aecho=0.82:0.88:18|32:0.055|0.028,"
+        "alimiter=limit=0.95"
+    )
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", in_wav, "-af", af, "-ar", "44100", "-ac", "2", out_wav],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+
 def build_bgm_audio(total_sec, bell_times):
-    sr = 24000
+    """Warm organic acoustic tanpura + soft temple chime bed (replaces synthetic sine beeps)."""
+    sr = 44100
     n = int(total_sec * sr)
     t = np.linspace(0, total_sec, n, endpoint=False)
-    drone = (
-        0.45 * np.sin(2 * np.pi * 146.83 * t)
-        + 0.30 * np.sin(2 * np.pi * 220.00 * t)
-        + 0.18 * np.sin(2 * np.pi * 293.66 * t)
-    ) * (0.85 + 0.15 * np.sin(2 * np.pi * 0.25 * t))
+    # Softly plucked organic tanpura cycle (Sa-Pa-Sa-Sa) with warm harmonics
+    cycle = 3.2
+    ph = np.mod(t, cycle)
+    env_p1 = np.exp(-1.15 * np.mod(t - 0.0, cycle)) * (1.0 - np.exp(-35.0 * np.mod(t - 0.0, cycle)))
+    env_p2 = np.exp(-1.25 * np.mod(t - 0.8, cycle)) * (1.0 - np.exp(-35.0 * np.mod(t - 0.8, cycle)))
+    env_p3 = np.exp(-1.25 * np.mod(t - 1.6, cycle)) * (1.0 - np.exp(-35.0 * np.mod(t - 1.6, cycle)))
+    env_p4 = np.exp(-1.05 * np.mod(t - 2.4, cycle)) * (1.0 - np.exp(-35.0 * np.mod(t - 2.4, cycle)))
+    tanpura = (
+        0.38 * env_p1 * (np.sin(2 * np.pi * 130.81 * t) + 0.35 * np.sin(2 * np.pi * 261.63 * t))
+        + 0.30 * env_p2 * (np.sin(2 * np.pi * 196.00 * t) + 0.25 * np.sin(2 * np.pi * 392.00 * t))
+        + 0.26 * env_p3 * (np.sin(2 * np.pi * 261.63 * t) + 0.20 * np.sin(2 * np.pi * 523.25 * t))
+        + 0.32 * env_p4 * (np.sin(2 * np.pi * 130.81 * t) + 0.25 * np.sin(2 * np.pi * 392.00 * t))
+    )
+    # Soft warm devotional chime (gentle decay, low amplitude)
     bells = np.zeros_like(t)
     for bt in bell_times:
         mask = t >= bt
         dt = t[mask] - bt
-        bells[mask] += 0.55 * np.sin(2 * np.pi * 880.0 * dt) * np.exp(-1.6 * dt) + 0.25 * np.sin(2 * np.pi * 1760.0 * dt) * np.exp(-2.8 * dt)
-    arr = (0.042 * drone + 0.05 * bells)
-    arr = np.clip(arr * np.minimum(1.0, t / 0.6) * np.minimum(1.0, (total_sec - t) / 1.0), -0.95, 0.95)
-    return AudioSegment((arr * 32767).astype(np.int16).tobytes(), frame_rate=sr, sample_width=2, channels=1)
+        bells[mask] += (
+            0.40 * np.sin(2 * np.pi * 523.25 * dt) * np.exp(-2.1 * dt)
+            + 0.18 * np.sin(2 * np.pi * 1046.5 * dt) * np.exp(-3.4 * dt)
+        )
+    arr = 0.026 * tanpura + 0.024 * bells
+    arr = np.clip(arr * np.minimum(1.0, t / 0.8) * np.minimum(1.0, (total_sec - t) / 1.2), -0.95, 0.95)
+    mono = AudioSegment((arr * 32767).astype(np.int16).tobytes(), frame_rate=sr, sample_width=2, channels=1)
+    return mono.set_channels(2)
 
 def render_single_video(idx, reel, today_iso):
     # v75: 2 Videos = Daily Kovil Vishesham / Panchangam, 3 Videos = Deep Jadhagam / Astrology Knowledge (ZERO mid-video promo!)
@@ -205,20 +283,44 @@ def render_single_video(idx, reel, today_iso):
         s2_txt = hook_ta or fb2
         s3_txt = fb3
 
-    # Strictly ~5-second premium closing ONLY at the very end!
-    outro_spoken = "பவர்டு பை முருகேசன் ஜோதிடம் ஆப்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் ஆப்!"
+    # Strictly ~5-second premium closing ONLY at the very end (natural spoken Tamil flow)!
+    outro_spoken = "முருகேசன் ஜோதிடம்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் ஆப்!"
 
     texts = [s1_txt, s2_txt, s3_txt, outro_spoken]
-    voice = "ta-IN-ValluvarNeural" if idx % 2 == 0 else "ta-IN-PallaviNeural"
-    voice_full = AudioSegment.silent(duration=300, frame_rate=24000)
+    is_male = (idx % 2 == 0)
+    voice = "ta-IN-ValluvarNeural" if is_male else "ta-IN-PallaviNeural"
+    gemini_voices = ["Charon", "Aoede", "Fenrir", "Kore", "Puck"]
+    g_voice = gemini_voices[idx % len(gemini_voices)]
+    style_hints = [
+        "Speak warmly and clearly like a respected Tamil devotional and astrology host opening today's episode",
+        "Speak naturally in a calm, knowledgeable human Tamil voice with gentle pauses",
+        "Speak warmly and reassuringly like a senior Tamil astrologer sharing a practical insight",
+        "Speak proudly, warmly, and clearly like a premium Tamil broadcast closing announcement"
+    ]
+    edge_prosody = [
+        ("+0%", "-2Hz" if is_male else "-1Hz"),
+        ("+2%", "-2Hz" if is_male else "-1Hz"),
+        ("+1%", "-3Hz" if is_male else "-2Hz"),
+        ("+0%", "-1Hz" if is_male else "+0Hz"),
+    ]
+
+    voice_full = AudioSegment.silent(duration=320, frame_rate=44100).set_channels(2)
     ts = []
     for k, txt in enumerate(texts):
-        seg_mp3 = os.path.join(TMP_DIR, f"v{idx}_s{k}.mp3")
-        asyncio.run(synth_tamil_mp3(txt, seg_mp3, voice=voice))
-        seg = AudioSegment.from_mp3(seg_mp3).set_frame_rate(24000).set_channels(1)
-        st = max(0, detect_leading_silence(seg, silence_threshold=-36.0) - 50)
-        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-36.0) - 80)
-        seg = seg[st:len(seg) - en] + AudioSegment.silent(duration=320 if k < 3 else 1000, frame_rate=24000)
+        seg_raw_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_raw.wav")
+        seg_master_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_master.wav")
+        used_gemini = synth_gemini_natural_wav(txt, seg_raw_wav, voice_name=g_voice, style_hint=style_hints[k])
+        if not used_gemini:
+            seg_mp3 = os.path.join(TMP_DIR, f"v{idx}_s{k}.mp3")
+            r_val, p_val = edge_prosody[k]
+            asyncio.run(synth_tamil_mp3(txt, seg_mp3, voice=voice, rate=r_val, pitch=p_val))
+            AudioSegment.from_mp3(seg_mp3).set_frame_rate(44100).set_channels(1).export(seg_raw_wav, format="wav")
+        master_voice_studio_wav(seg_raw_wav, seg_master_wav)
+        seg = AudioSegment.from_wav(seg_master_wav).set_frame_rate(44100).set_channels(2)
+        st = max(0, detect_leading_silence(seg, silence_threshold=-38.0) - 45)
+        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-38.0) - 85)
+        gap_ms = 380 if k < 2 else (460 if k == 2 else 950)
+        seg = seg[st:len(seg) - en] + AudioSegment.silent(duration=gap_ms, frame_rate=44100).set_channels(2)
         t0 = len(voice_full) / 1000.0
         voice_full += seg
         t1 = len(voice_full) / 1000.0
@@ -226,11 +328,11 @@ def render_single_video(idx, reel, today_iso):
 
     total_sec = max(21.0, len(voice_full) / 1000.0)
     if len(voice_full) / 1000.0 < 21.0:
-        voice_full += AudioSegment.silent(duration=int((21.0 - len(voice_full) / 1000.0) * 1000), frame_rate=24000)
+        voice_full += AudioSegment.silent(duration=int((21.0 - len(voice_full) / 1000.0) * 1000), frame_rate=44100).set_channels(2)
         ts[-1] = (ts[-1][0], total_sec)
 
     bgm = build_bgm_audio(total_sec, [0.15, ts[1][0], ts[3][0]])
-    mixed = voice_full.apply_gain(-1.0 - voice_full.max_dBFS).overlay(bgm)
+    mixed = voice_full.apply_gain(-1.2 - voice_full.max_dBFS).overlay(bgm)
     mix_wav = os.path.join(TMP_DIR, f"v{idx}_mix.wav")
     mixed.export(mix_wav, format="wav")
 
