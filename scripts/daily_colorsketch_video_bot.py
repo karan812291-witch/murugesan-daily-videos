@@ -1,22 +1,24 @@
 import os
 import re
+import io
 import json
+import time
+import wave
 import base64
 import math
 import asyncio
 import argparse
-import textwrap
 import subprocess
 import requests
 import numpy as np
 import edge_tts
 from pydub import AudioSegment
-from pydub.silence import detect_leading_silence
+from pydub.silence import detect_leading_silence, detect_silence
 from PIL import Image, ImageDraw, ImageFont
 
 WORKER_URL = os.environ.get("WORKER_BASE_URL", "https://murugesan-razorpay-worker.karan812291.workers.dev").rstrip("/")
-GITHUB_REPO = os.environ.get("GITHUB_REPO", "karan812291-witch/murugesan-ai-agents")
-MASTER_SECRET = os.environ.get("MASTER_ADMIN_SECRET", "").strip().strip()
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "karan812291-witch/murugesan-daily-videos")
+MASTER_SECRET = os.environ.get("MASTER_ADMIN_SECRET", "").strip()
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 
 ASSETS_DIR = os.path.join(os.path.dirname(__file__), "..", "assets")
@@ -35,10 +37,30 @@ FONT_EN_BOLD  = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 W, H, FPS = 540, 960, 24
 
+# Gemini 2.5 / 3.1 TTS models (waterfall for long-term reliability)
+GEMINI_TTS_MODELS = [
+    "gemini-2.5-flash-preview-tts",
+    "gemini-3.1-flash-tts-preview",
+]
+# 5 natural Chirp 3 HD voices rotated across the 5 daily videos
+GEMINI_TAMIL_VOICES = [
+    ("Charon", "warm, deep, composed Tamil male"),
+    ("Kore", "clear, expressive, warm Tamil female"),
+    ("Gacrux", "mature, dignified Tamil male"),
+    ("Sulafar", "gentle, soothing, clear Tamil female"),
+    ("Orus", "confident, calm Tamil male"),
+]
+
 def clean_tamil_text(s):
     # Pure Tamil + digits + safe punctuation only (prevents tofu boxes on NotoSansTamil-Bold!)
     s = re.sub(r"[^\u0B80-\u0BFF0-9\s.,!?:;\-()]", " ", str(s or ""))
     return re.sub(r"\s+", " ", s).strip()
+
+def clean_spoken_tamil(s):
+    """Strictly pure spoken Tamil Unicode + natural pauses (no raw digits/colons that trigger foreign TTS accent)."""
+    t = re.sub(r"[^\u0B80-\u0BFF\s.,!?]", " ", str(s or ""))
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
 
 def draw_centered_multiline(draw, lines, font, cx, start_y, fill, line_gap=10, shadow=True, lang="ta"):
     y = start_y
@@ -147,7 +169,7 @@ def make_outro_png(out_path):
     img.save(out_path)
 
 def shape_natural_tamil_speech(text):
-    """Add subtle natural breathing pauses so Tamil narration flows like a human anchor."""
+    """Add subtle natural breathing pauses for fallback edge-tts."""
     t = re.sub(r"\s+", " ", str(text or "")).strip()
     t = t.replace(" மற்றும் ", ", மற்றும் ")
     t = t.replace(" ஆனால் ", ", ஆனால் ")
@@ -156,20 +178,20 @@ def shape_natural_tamil_speech(text):
     return t
 
 def polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3):
-    """Uses Gemini 2.5 Flash (fast text API) to rewrite choppy keywords/dates into 3 fluent, natural spoken Tamil sentences for native Tamil narration."""
+    """Uses Gemini 2.5 Flash to rewrite choppy keywords/dates into 3 fluent, 100% pure spoken Tamil sentences (zero digits/English)."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    topic_type = "தினசரி கோவில் விசேஷம் மற்றும் வழிபாட்டுப் பலன்" if idx < 2 else "ஜோதிடம், ஜாதகம், தசா-புக்தி மற்றும் கிரகப் பலன்"
+    topic_type = "தினசரி கோவில் விசேஷம் மற்றும் வழிபாட்டுப் பலன்" if idx < 2 else "ஜோதிடம், ஜாதகம், தசா புக்தி மற்றும் கிரகப் பலன்"
     raw_info = " | ".join([x for x in ([title_ta] + raw_lines + [hook_ta]) if x])
     if not api_key:
-        return [fb1, fb2, fb3]
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        return [clean_spoken_tamil(fb1), clean_spoken_tamil(fb2), clean_spoken_tamil(fb3)]
+
     prompt = (
-        f"நீங்கள் தமிழ்நாட்டின் பிரபலமான, இனிமையாகப் பேசும் ஜோதிட மற்றும் ஆன்மிக நிகழ்ச்சி தொகுப்பாளர்.\n"
+        f"நீங்கள் தமிழ்நாட்டின் பிரபலமான, இனிமையாகப் பேசும் ஜோதிட மற்றும் ஆன்மிக தொலைக்காட்சி தொகுப்பாளர்.\n"
         f"கீழே உள்ள தகவலை வைத்து '{topic_type}' என்ற தலைப்பில் 15 வினாடி தமிழ் வீடியோவிற்கு 3 இயல்பான, இனிமையான, முழுமையான பேச்சுத் தமிழ் வாக்கியங்கள் எழுதுங்கள்.\n"
-        f"விதிகள்:\n"
-        f"1. ஒவ்வொரு வாக்கியமும் 10 முதல் 15 தமிழ் வார்த்தைகளுக்குள், சரளமாகப் பேசுவது போல் இருக்க வேண்டும்.\n"
-        f"2. எண்கள்/தேதி வடிவம் (24-12-2026), ஆங்கில வார்த்தைகள், முக்காற்புள்ளி (:), அல்லது 'பஞ்சாங்கத் தேதிகளுடன் சரிபார்க்கப்பட்டது' போன்ற தொழில்நுட்ப வார்த்தைகளைத் தவிர்க்கவும்.\n"
-        f"3. முதல் வாக்கியம் 'வணக்கம்!' எனத் தொடங்கி இன்றைய சிறப்பைச் சொல்ல வேண்டும்; இரண்டாவது வாக்கியம் அதன் ஆழமான பலன்/சூட்சுமத்தைச் சொல்ல வேண்டும்; மூன்றாவது வாக்கியம் நேயர்களுக்குப் பயனுள்ள வழிபாட்டு/ஜோதிட ஆலோசனையைச் சொல்ல வேண்டும்.\n"
+        f"கட்டாய விதிகள்:\n"
+        f"1. ஒவ்வொரு வாக்கியமும் 10 முதல் 15 தமிழ் வார்த்தைகளுக்குள், மனிதர் இயல்பாகப் பேசுவது போல் இருக்க வேண்டும்.\n"
+        f"2. எண்கள் (0-9), தேதி வடிவம் (24-12-2026), ஆங்கில வார்த்தைகள், முக்காற்புள்ளி (:), அடைப்புக்குறிகள் எதுவும் இருக்கக் கூடாது. எண்கள் தேவைப்பட்டால் தமிழ் எழுத்தில் மட்டும் எழுதவும் (உதாரணம்: ஏழாம், ஒன்பதாம், இருபத்து நான்கு).\n"
+        f"3. முதல் வாக்கியம் 'வணக்கம்!' எனத் தொடங்கி இன்றைய சிறப்பைச் சொல்ல வேண்டும்; இரண்டாவது வாக்கியம் அதன் ஆழமான பலன் அல்லது சூட்சுமத்தைச் சொல்ல வேண்டும்; மூன்றாவது வாக்கியம் நேயர்களுக்குப் பயனுள்ள வழிபாட்டு அல்லது ஜோதிட ஆலோசனையைச் சொல்ல வேண்டும்.\n"
         f"4. இந்த 3 வாக்கியங்களில் ஆப் விளம்பரம் எதுவும் சேர்க்க வேண்டாம்.\n"
         f"5. JSON array ஆக மட்டும் பதில் தாருங்கள்: [\"வாக்கியம் 1\", \"வாக்கியம் 2\", \"வாக்கியம் 3\"]\n\n"
         f"தகவல்: {raw_info or fb1 + ' ' + fb2}"
@@ -178,49 +200,193 @@ def polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2,
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
     }
-    try:
-        r = requests.post(url, json=payload, timeout=20)
-        if r.status_code == 200:
-            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            arr = json.loads(txt)
-            if isinstance(arr, list) and len(arr) >= 3:
-                cleaned = [clean_tamil_text(x) for x in arr[:3] if clean_tamil_text(x)]
-                if len(cleaned) == 3:
-                    return cleaned
-    except Exception as e:
-        print(f"[Script] Gemini polish fallback ({e})")
-    return [fb1, fb2, fb3]
+    for text_model in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{text_model}:generateContent?key={api_key}"
+        try:
+            r = requests.post(url, json=payload, timeout=22)
+            if r.status_code == 200:
+                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                arr = json.loads(txt)
+                if isinstance(arr, list) and len(arr) >= 3:
+                    cleaned = [clean_spoken_tamil(x) for x in arr[:3] if clean_spoken_tamil(x)]
+                    if len(cleaned) == 3:
+                        return cleaned
+        except Exception as e:
+            print(f"[Script] {text_model} fallback ({e})")
+    return [clean_spoken_tamil(fb1), clean_spoken_tamil(fb2), clean_spoken_tamil(fb3)]
+
+def decode_gemini_audio_to_wav(b64_data, mime_type, out_wav):
+    """Decodes Gemini TTS inlineData (24kHz 16-bit mono L16 PCM or WAV/MP3) into a standard WAV file."""
+    raw = base64.b64decode(b64_data)
+    mt = (mime_type or "").lower()
+    if "pcm" in mt or "l16" in mt or not mt:
+        rate_m = re.search(r"rate=(\d+)", mt)
+        sr = int(rate_m.group(1)) if rate_m else 24000
+        with wave.open(out_wav, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)  # 16-bit signed little-endian PCM
+            wf.setframerate(sr)
+            wf.writeframes(raw)
+        return out_wav
+    # Encoded audio (wav / mp3 / ogg)
+    fmt = "wav" if "wav" in mt else ("mp3" if "mpeg" in mt or "mp3" in mt else "ogg")
+    seg = AudioSegment.from_file(io.BytesIO(raw), format=fmt)
+    seg.set_frame_rate(24000).set_channels(1).export(out_wav, format="wav")
+    return out_wav
+
+def synth_gemini_single_call_wav(idx, texts, out_raw_wav):
+    """
+    Bot v78: Single-Call Native Tamil Gemini 2.5 TTS!
+    Generates the ENTIRE video narration in ONE cohesive human voice call (only 5 calls/day total -> zero rate limits, zero mid-video voice switching!).
+    """
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        print("[TTS] GEMINI_API_KEY missing -> using edge-tts fallback")
+        return False
+
+    voice_name, voice_desc = GEMINI_TAMIL_VOICES[idx % len(GEMINI_TAMIL_VOICES)]
+    clean_parts = [clean_spoken_tamil(t) for t in texts]
+    joined_script = "\n\n".join(clean_parts)
+
+    tts_prompt = (
+        f"Speak the following Tamil script in a 100% authentic native Tamil Nadu (Chennai / Madurai) Tamil accent — "
+        f"{voice_desc}, calm, warm, devotional and astrology television presenter voice. "
+        f"Pronounce every Tamil word naturally with native Tamil phonology (never foreign, English, or Hindi accent). "
+        f"Pause gently for about half a second between each paragraph. "
+        f"Read ONLY the Tamil lines below, cleanly and naturally, without adding or skipping any words:\n\n"
+        f"{joined_script}"
+    )
+
+    payload = {
+        "contents": [{"parts": [{"text": tts_prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice_name
+                    }
+                }
+            }
+        }
+    }
+
+    for model_id in GEMINI_TTS_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={api_key}"
+        for attempt in range(2):
+            try:
+                r = requests.post(url, json=payload, timeout=75)
+                if r.status_code == 200:
+                    data = r.json()
+                    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    for p in parts:
+                        inline = p.get("inlineData") or p.get("inline_data")
+                        if inline and inline.get("data"):
+                            mime = inline.get("mimeType") or inline.get("mime_type") or "audio/L16;codec=pcm;rate=24000"
+                            decode_gemini_audio_to_wav(inline["data"], mime, out_raw_wav)
+                            # Sanity check audio duration (>= 8 seconds for a 4-sentence Tamil video)
+                            chk = AudioSegment.from_wav(out_raw_wav)
+                            if len(chk) >= 8000:
+                                print(f"[TTS] Gemini Native Tamil OK ({model_id} / {voice_name} / {len(chk)/1000.0:.1f}s)")
+                                return True
+                            else:
+                                print(f"[TTS] {model_id} returned short audio ({len(chk)}ms), retrying...")
+                elif r.status_code in (429, 503, 500):
+                    wait_s = 18 * (attempt + 1)
+                    print(f"[TTS] {model_id} HTTP {r.status_code}, waiting {wait_s}s before retry...")
+                    time.sleep(wait_s)
+                    continue
+                else:
+                    print(f"[TTS] {model_id} HTTP {r.status_code}: {r.text[:200]}")
+                    break
+            except Exception as e:
+                print(f"[TTS] {model_id} error ({e})")
+                if attempt == 0:
+                    time.sleep(8)
+    return False
+
+def align_four_segments(voice_seg, texts, lead_pad_ms=280):
+    """
+    Splits a single continuous human narration into 4 exact subtitle/outro windows:
+    Uses proportional Tamil character weights + snaps each split to the nearest natural speech silence midpoint!
+    """
+    total_ms = len(voice_seg)
+    weights = [max(8, len(clean_spoken_tamil(t))) for t in texts]
+    total_w = float(sum(weights))
+
+    # Detect natural pauses between sentences
+    sil_thresh = max(-45.0, voice_seg.dBFS - 14.0) if voice_seg.dBFS > -60 else -38.0
+    silences = detect_silence(voice_seg, min_silence_len=200, silence_thresh=sil_thresh)
+    midpoints = [int((a + b) / 2) for a, b in silences if 1500 < (a + b) / 2 < total_ms - 1500]
+
+    # Target cumulative split positions (3 splits -> 4 segments)
+    cum = 0.0
+    targets = []
+    for w in weights[:3]:
+        cum += w
+        targets.append(int(total_ms * (cum / total_w)))
+
+    splits = []
+    prev_ms = 0
+    for idx_s, target in enumerate(targets):
+        remaining_segs = 3 - idx_s
+        min_allowed = prev_ms + 2200
+        max_allowed = total_ms - (remaining_segs * 2200)
+        # Prefer natural silence midpoint within +/- 2600ms of proportional target
+        candidates = [m for m in midpoints if min_allowed <= m <= max_allowed and abs(m - target) <= 2600]
+        if candidates:
+            chosen = min(candidates, key=lambda m: abs(m - target))
+        else:
+            chosen = max(min_allowed, min(max_allowed, target))
+        splits.append(chosen)
+        prev_ms = chosen
+
+    bounds = [0] + splits + [total_ms]
+    ts = []
+    for i in range(4):
+        t0 = (lead_pad_ms + bounds[i]) / 1000.0
+        t1 = (lead_pad_ms + bounds[i + 1]) / 1000.0
+        ts.append((t0, t1))
+    return ts
 
 async def synth_tamil_mp3(text, out_mp3, voice="ta-IN-ValluvarNeural", rate="+1%", pitch="-2Hz"):
     comm = edge_tts.Communicate(shape_natural_tamil_speech(text), voice=voice, rate=rate, pitch=pitch)
     await comm.save(out_mp3)
 
-def master_voice_studio_wav(in_wav, out_wav):
-    """Broadcast Studio Vocal Mastering: removes robotic metallic harshness (3.2k/6.2kHz), adds warm chest resonance + micro studio room ambience."""
-    af = (
-        "aresample=44100,"
-        "highpass=f=85,"
-        "equalizer=f=210:t=q:w=1.2:g=2.4,"
-        "equalizer=f=3200:t=q:w=1.8:g=-2.6,"
-        "equalizer=f=6200:t=q:w=2.0:g=-3.0,"
-        "highshelf=f=9500:g=1.4,"
-        "acompressor=threshold=-18dB:ratio=2.4:attack=12:release=120:makeup=2,"
-        "aecho=0.82:0.88:18|32:0.055|0.028,"
-        "alimiter=limit=0.95"
-    )
+def master_voice_studio_wav(in_wav, out_wav, is_gemini=True):
+    """Broadcast Studio Vocal Mastering: gentle warm polish for Gemini human voice, stronger de-metallic polish for edge-tts fallback."""
+    if is_gemini:
+        af = (
+            "aresample=44100,"
+            "highpass=f=75,"
+            "equalizer=f=220:t=q:w=1.2:g=1.4,"
+            "equalizer=f=4200:t=q:w=1.6:g=-1.0,"
+            "acompressor=threshold=-18dB:ratio=2.0:attack=15:release=140:makeup=1.5,"
+            "alimiter=limit=0.95"
+        )
+    else:
+        af = (
+            "aresample=44100,"
+            "highpass=f=85,"
+            "equalizer=f=210:t=q:w=1.2:g=2.4,"
+            "equalizer=f=3200:t=q:w=1.8:g=-2.6,"
+            "equalizer=f=6200:t=q:w=2.0:g=-3.0,"
+            "highshelf=f=9500:g=1.4,"
+            "acompressor=threshold=-18dB:ratio=2.4:attack=12:release=120:makeup=2,"
+            "aecho=0.82:0.88:18|32:0.055|0.028,"
+            "alimiter=limit=0.95"
+        )
     subprocess.run(
         ["ffmpeg", "-y", "-i", in_wav, "-af", af, "-ar", "44100", "-ac", "2", out_wav],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
 
 def build_bgm_audio(total_sec, bell_times):
-    """Warm organic acoustic tanpura + soft temple chime bed (replaces synthetic sine beeps)."""
+    """Warm organic acoustic tanpura + soft temple chime bed."""
     sr = 44100
     n = int(total_sec * sr)
     t = np.linspace(0, total_sec, n, endpoint=False)
-    # Softly plucked organic tanpura cycle (Sa-Pa-Sa-Sa) with warm harmonics
     cycle = 3.2
-    ph = np.mod(t, cycle)
     env_p1 = np.exp(-1.15 * np.mod(t - 0.0, cycle)) * (1.0 - np.exp(-35.0 * np.mod(t - 0.0, cycle)))
     env_p2 = np.exp(-1.25 * np.mod(t - 0.8, cycle)) * (1.0 - np.exp(-35.0 * np.mod(t - 0.8, cycle)))
     env_p3 = np.exp(-1.25 * np.mod(t - 1.6, cycle)) * (1.0 - np.exp(-35.0 * np.mod(t - 1.6, cycle)))
@@ -231,7 +397,6 @@ def build_bgm_audio(total_sec, bell_times):
         + 0.26 * env_p3 * (np.sin(2 * np.pi * 261.63 * t) + 0.20 * np.sin(2 * np.pi * 523.25 * t))
         + 0.32 * env_p4 * (np.sin(2 * np.pi * 130.81 * t) + 0.25 * np.sin(2 * np.pi * 392.00 * t))
     )
-    # Soft warm devotional chime (gentle decay, low amplitude)
     bells = np.zeros_like(t)
     for bt in bell_times:
         mask = t >= bt
@@ -240,72 +405,96 @@ def build_bgm_audio(total_sec, bell_times):
             0.40 * np.sin(2 * np.pi * 523.25 * dt) * np.exp(-2.1 * dt)
             + 0.18 * np.sin(2 * np.pi * 1046.5 * dt) * np.exp(-3.4 * dt)
         )
-    arr = 0.026 * tanpura + 0.024 * bells
+    arr = 0.024 * tanpura + 0.022 * bells
     arr = np.clip(arr * np.minimum(1.0, t / 0.8) * np.minimum(1.0, (total_sec - t) / 1.2), -0.95, 0.95)
     mono = AudioSegment((arr * 32767).astype(np.int16).tobytes(), frame_rate=sr, sample_width=2, channels=1)
     return mono.set_channels(2)
 
 def render_single_video(idx, reel, today_iso):
-    # v75: 2 Videos = Daily Kovil Vishesham / Panchangam, 3 Videos = Deep Jadhagam / Astrology Knowledge (ZERO mid-video promo!)
+    # 2 Videos = Daily Kovil Vishesham / Panchangam, 3 Videos = Deep Jadhagam / Astrology Knowledge (ZERO mid-video promo!)
     raw_lines = [clean_tamil_text(x) for x in (reel.get("lines") or []) if clean_tamil_text(x)]
     title_ta = clean_tamil_text(reel.get("title") or "")
     hook_ta = clean_tamil_text(reel.get("hook") or "")
-    # Fallbacks strictly pure astrology/kovil knowledge (never app promo!)
+
     astro_fallbacks = [
-        ("இன்றைய கோவில் விசேஷம் மற்றும் பஞ்சாங்கச் சிறப்பு",
+        ("வணக்கம்! இன்றைய கோவில் விசேஷமும் பஞ்சாங்கச் சிறப்பும் நம் வாழ்வில் நன்மைகளைக் கொண்டு வரும்.",
          "அதிகாலை சுப ஓரையில் தீபம் ஏற்றி இஷ்ட தெய்வத்தை வழிபடுவது மன அமைதியும் காரிய வெற்றியும் தரும்.",
-         "நல்ல நேரம் மற்றும் திதி நட்சத்திரத்தை அறிந்து சுப காரியங்களைத் தொடங்குவது சிறந்தது."),
-        ("இன்றைய விசேஷ வழிபாடு மற்றும் கோவில் பலன்கள்",
+         "நல்ல நேரம் மற்றும் திதி நட்சத்திரத்தை அறிந்து சுப காரியங்களைத் தொடங்குவது மிகச் சிறந்தது."),
+        ("வணக்கம்! இன்றைய புண்ணிய நாளின் விசேஷ வழிபாடும் கோவில் தரிசனப் பலன்களும் மிக உயர்வானவை.",
          "புண்ணிய திதி மற்றும் நட்சத்திர நாளில் கோவில் தரிசனம் செய்வது கிரக தோஷங்களைக் குறைக்கும்.",
          "குடும்ப நலனுக்கும் தொழில் வளர்ச்சிக்கும் இன்றைய சுப நேர வழிபாடு மிகுந்த பலன் தரும்."),
-        ("ஜாதகத்தில் நடப்பு தசா புக்தி பலன் கணிக்கும் சூட்சுமம்",
+        ("வணக்கம்! ஜாதகத்தில் நடப்பு தசா புக்தி பலனைத் துல்லியமாகக் கணிக்கும் சூட்சுமத்தைப் பார்ப்போம்.",
          "லக்னாதிபதி பலமும் நடப்பு தசாநாதனின் ஆதிபத்தியமும் இணைந்தே ஒருவருக்கு யோக பலன்களைத் தரும்.",
          "கோச்சார குரு மற்றும் சனி பார்வையை தசா புக்தியுடன் இணைத்துப் பார்ப்பதே துல்லிய பலன் தரும்."),
-        ("திருமணப் பொருத்தம் மற்றும் களத்திர பாவ ஆய்வு",
+        ("வணக்கம்! திருமணப் பொருத்தம் பார்க்கும்போது களத்திர பாவ ஆய்வு எவ்வளவு முக்கியம் தெரியுமா?",
          "நட்சத்திரப் பொருத்தத்துடன் ஏழாம் பாவம், சுக்கிரன் மற்றும் செவ்வாய் பலத்தை ஆய்வு செய்வது மிக அவசியம்.",
          "தசா சந்திப்பு மற்றும் இருவர் ஜாதகத்தின் லக்ன பலம் ஒத்துப்போனால் இனிய இல்லறம் அமையும்."),
-        ("கிரகப் பெயர்ச்சி மற்றும் வாஸ்து சூட்சுமப் பலன்கள்",
+        ("வணக்கம்! கிரகப் பெயர்ச்சி மற்றும் வாஸ்து சூட்சுமப் பலன்கள் நம் குடும்ப வளர்ச்சியைத் தீர்மானிக்கின்றன.",
          "குரு, சனி, ராகு கேது பெயர்ச்சிகள் ராசிக்கு ஏற்ப தொழில், தன வரவு மற்றும் ஆரோக்கியத்தில் மாற்றம் தரும்.",
          "வீட்டின் ஈசானிய மூலை சுத்தமாகவும் வெளிச்சமாகவும் இருப்பது குடும்பத்திற்கு சுப அதிர்வுகளைத் தரும்.")
     ]
     fb1, fb2, fb3 = astro_fallbacks[idx % len(astro_fallbacks)]
 
-    # v77: Transform choppy keywords/dates into 3 fluent, natural conversational Tamil presenter sentences!
+    # 1. Pure spoken Tamil script (zero digits/English)
     s1_txt, s2_txt, s3_txt = polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3)
-
-    # Strictly ~5-second premium closing ONLY at the very end (fluent Tamil phrasing)!
+    # Strictly ~5-second premium closing ONLY at the very end!
     outro_spoken = "முருகேசன் ஜோதிடம்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் ஆப்!"
-
     texts = [s1_txt, s2_txt, s3_txt, outro_spoken]
-    # Use 100% native Tamil voice consistently from start to end (zero foreign accent, zero mid-video voice switching!)
-    is_male = (idx % 2 == 0)
-    voice = "ta-IN-ValluvarNeural" if is_male else "ta-IN-PallaviNeural"
-    edge_prosody = [
-        ("+3%", "-1Hz" if is_male else "+0Hz"),
-        ("+4%", "-1Hz" if is_male else "+0Hz"),
-        ("+3%", "-2Hz" if is_male else "-1Hz"),
-        ("+2%", "+0Hz"),
-    ]
 
-    voice_full = AudioSegment.silent(duration=280, frame_rate=44100).set_channels(2)
-    ts = []
-    for k, txt in enumerate(texts):
-        seg_raw_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_raw.wav")
-        seg_master_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_master.wav")
-        seg_mp3 = os.path.join(TMP_DIR, f"v{idx}_s{k}.mp3")
-        r_val, p_val = edge_prosody[k]
-        asyncio.run(synth_tamil_mp3(txt, seg_mp3, voice=voice, rate=r_val, pitch=p_val))
-        AudioSegment.from_mp3(seg_mp3).set_frame_rate(44100).set_channels(1).export(seg_raw_wav, format="wav")
-        master_voice_studio_wav(seg_raw_wav, seg_master_wav)
-        seg = AudioSegment.from_wav(seg_master_wav).set_frame_rate(44100).set_channels(2)
-        st = max(0, detect_leading_silence(seg, silence_threshold=-38.0) - 40)
-        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-38.0) - 70)
-        gap_ms = 280 if k < 2 else (360 if k == 2 else 850)
-        seg = seg[st:len(seg) - en] + AudioSegment.silent(duration=gap_ms, frame_rate=44100).set_channels(2)
-        t0 = len(voice_full) / 1000.0
-        voice_full += seg
-        t1 = len(voice_full) / 1000.0
-        ts.append((t0, t1))
+    # 2. Bot v78: Try Single-Call Native Tamil Gemini 2.5 TTS first!
+    gem_raw_wav = os.path.join(TMP_DIR, f"v{idx}_gem_raw.wav")
+    gem_master_wav = os.path.join(TMP_DIR, f"v{idx}_gem_master.wav")
+    used_gemini = synth_gemini_single_call_wav(idx, texts, gem_raw_wav)
+
+    if used_gemini:
+        master_voice_studio_wav(gem_raw_wav, gem_master_wav, is_gemini=True)
+        seg = AudioSegment.from_wav(gem_master_wav).set_frame_rate(44100).set_channels(2)
+        st = max(0, detect_leading_silence(seg, silence_threshold=-40.0) - 40)
+        en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-40.0) - 80)
+        trimmed = seg[st:len(seg) - en] if (len(seg) - en > st + 4000) else seg
+        lead_ms = 280
+        tail_ms = 900
+        ts = align_four_segments(trimmed, texts, lead_pad_ms=lead_ms)
+        voice_full = (
+            AudioSegment.silent(duration=lead_ms, frame_rate=44100).set_channels(2)
+            + trimmed
+            + AudioSegment.silent(duration=tail_ms, frame_rate=44100).set_channels(2)
+        )
+        # Ensure outro screen stays visible at least 4.2s at the end
+        outro_dur = (len(voice_full) / 1000.0) - ts[3][0]
+        if outro_dur < 4.2:
+            extra_ms = int((4.2 - outro_dur) * 1000)
+            voice_full += AudioSegment.silent(duration=extra_ms, frame_rate=44100).set_channels(2)
+        ts[3] = (ts[3][0], len(voice_full) / 1000.0)
+    else:
+        # Clean consistent full-video fallback using native Tamil edge-tts (zero voice switching!)
+        is_male = (idx % 2 == 0)
+        voice = "ta-IN-ValluvarNeural" if is_male else "ta-IN-PallaviNeural"
+        edge_prosody = [
+            ("+3%", "-1Hz" if is_male else "+0Hz"),
+            ("+4%", "-1Hz" if is_male else "+0Hz"),
+            ("+3%", "-2Hz" if is_male else "-1Hz"),
+            ("+2%", "+0Hz"),
+        ]
+        voice_full = AudioSegment.silent(duration=280, frame_rate=44100).set_channels(2)
+        ts = []
+        for k, txt in enumerate(texts):
+            seg_raw_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_raw.wav")
+            seg_master_wav = os.path.join(TMP_DIR, f"v{idx}_s{k}_master.wav")
+            seg_mp3 = os.path.join(TMP_DIR, f"v{idx}_s{k}.mp3")
+            r_val, p_val = edge_prosody[k]
+            asyncio.run(synth_tamil_mp3(txt, seg_mp3, voice=voice, rate=r_val, pitch=p_val))
+            AudioSegment.from_mp3(seg_mp3).set_frame_rate(44100).set_channels(1).export(seg_raw_wav, format="wav")
+            master_voice_studio_wav(seg_raw_wav, seg_master_wav, is_gemini=False)
+            seg = AudioSegment.from_wav(seg_master_wav).set_frame_rate(44100).set_channels(2)
+            st = max(0, detect_leading_silence(seg, silence_threshold=-38.0) - 40)
+            en = max(0, detect_leading_silence(seg.reverse(), silence_threshold=-38.0) - 70)
+            gap_ms = 280 if k < 2 else (360 if k == 2 else 850)
+            seg = seg[st:len(seg) - en] + AudioSegment.silent(duration=gap_ms, frame_rate=44100).set_channels(2)
+            t0 = len(voice_full) / 1000.0
+            voice_full += seg
+            t1 = len(voice_full) / 1000.0
+            ts.append((t0, t1))
 
     total_sec = max(21.0, len(voice_full) / 1000.0)
     if len(voice_full) / 1000.0 < 21.0:
@@ -369,7 +558,7 @@ def render_single_video(idx, reel, today_iso):
     return {
         "id": f"cs_{today_iso}_{idx+1:02d}",
         "title": reel.get("title") or f"இன்றைய ஜோதிடச் சிறப்பு வீடியோ #{idx+1}",
-        "summary": reel.get("summary") or "கலர் ஸ்கெட்ச் அனிமேஷன், தமிழ் குரல் மற்றும் சப்டைட்டிலுடன் நேரடிப் பஞ்சாங்க சரிபார்ப்பு வீடியோ.",
+        "summary": reel.get("summary") or "கலர் ஸ்கெட்ச் அனிமேஷன், இயல்பான தமிழ் குரல் மற்றும் சப்டைட்டிலுடன் நேரடிப் பஞ்சாங்க சரிபார்ப்பு வீடியோ.",
         "badge": reel.get("badge") or "🎨 கலர் ஸ்கெட்ச் வீடியோ",
         "date": today_iso,
         "durationSec": int(round(total_sec)),
@@ -391,6 +580,10 @@ def main():
         reels = (data.get("motionReels") or [])[:5]
         published = []
         for idx, reel in enumerate(reels):
+            if idx > 0 and os.environ.get("GEMINI_API_KEY", "").strip():
+                # Polite 13s cooldown between videos -> strictly stays inside Gemini Free Tier RPM limits!
+                print("[TTS] Cooldown 13s before next video...")
+                time.sleep(13)
             print(f"Rendering daily Color-Sketch video {idx+1}/{len(reels)}...")
             published.append(render_single_video(idx, reel, today_iso))
         with open(manifest_path, "w", encoding="utf-8") as f:
