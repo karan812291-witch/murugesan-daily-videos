@@ -31,7 +31,7 @@ jobs:
           pip install --upgrade pip
           pip install edge-tts pillow pydub numpy requests
 
-      - name: Generate 10 Live Zero-Repeat Daily Tamil MP4 Videos + 10 Guru Posts (Bot v83)
+      - name: Generate 10 Live Zero-Repeat Daily Tamil MP4 Videos + 10 Guru Posts (Bot v84)
         env:
           WORKER_BASE_URL: https://murugesan-razorpay-worker.karan812291.workers.dev
           GITHUB_REPO: ${{ github.repository }}
@@ -50,7 +50,18 @@ jobs:
           git push -f origin "$TODAY_TAG"
           gh release create "$TODAY_TAG" out_daily_videos/*.mp4 out_daily_videos/*.jpg \
             --title "Daily Color-Sketch Astrology Videos ($TODAY_TAG)" \
-            --notes "Automated daily 10 Live Zero-Repeat Tamil Color-Sketch MP4 videos + AI Guru Posts (Bot v83) (3-day auto-retention)."
+            --notes "Automated daily 10 Live Zero-Repeat Tamil Color-Sketch MP4 videos + AI Guru Posts (Bot v84) (3-day auto-retention)."
+
+          # Bot v84: Publish Zero-Firestore Rolling JSON Assets to 'daily-feed-latest' Release
+          echo "Updating rolling release tag: daily-feed-latest"
+          gh release delete "daily-feed-latest" --yes --cleanup-tag || true
+          git tag -f "daily-feed-latest"
+          git push -f origin "daily-feed-latest"
+          gh release create "daily-feed-latest" \
+            out_daily_videos/daily_ai_pack_latest.json \
+            out_daily_videos/daily_videos_latest.json \
+            --title "Daily Live Feed JSON (Zero-Firestore Edge Source)" \
+            --notes "Latest 10 AI Guru Posts + 3-Day Rolling MP4 Videos ($TODAY_TAG)."
 
           # Auto-Delete all daily-colorsketch-* releases & tags older than the latest 3 days!
           OLD_TAGS=$(gh release list --limit 30 --json tagName -q '.[].tagName' | grep '^daily-colorsketch-' | sort -r | tail -n +4 || true)
@@ -59,7 +70,7 @@ jobs:
             gh release delete "$OLD_TAG" --yes --cleanup-tag || true
           done
 
-      - name: Publish 3-Day Rolling MP4 Feed to Murugesan Jodhidam Live App
+      - name: Purge Cloudflare Worker Edge Cache (Zero-Firestore Instant Live Sync)
         env:
           WORKER_BASE_URL: https://murugesan-razorpay-worker.karan812291.workers.dev
           MASTER_ADMIN_SECRET: ${{ secrets.MASTER_ADMIN_SECRET }}

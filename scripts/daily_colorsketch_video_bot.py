@@ -996,29 +996,63 @@ def main():
         with open(manifest_path, "w", encoding="utf-8") as f:
             json.dump({"date": today_iso, "mp4Videos": published}, f, ensure_ascii=False, indent=2)
         print("Generated manifest:", manifest_path)
+
+        # Bot v84: Build 3-Day Rolling daily_videos_latest.json (ZERO Firestore!)
+        cutoff_iso = (ist_now - timedelta(days=2)).strftime("%Y-%m-%d")
+        prev_vids = []
+        try:
+            prev_url = f"https://github.com/{GITHUB_REPO}/releases/download/daily-feed-latest/daily_videos_latest.json"
+            pr = requests.get(prev_url, headers={"User-Agent": UA}, timeout=20)
+            if pr.status_code == 200:
+                pj = pr.json()
+                if isinstance(pj.get("mp4Videos"), list):
+                    prev_vids = pj["mp4Videos"]
+        except Exception as e:
+            print(f"[Bot v84] Previous rolling videos fetch skipped ({e})")
+
+        merged_vids = list(published)
+        seen_ids = {str(v.get("id", "")) for v in merged_vids}
+        for pv in prev_vids:
+            if not isinstance(pv, dict) or not pv.get("mp4Url"):
+                continue
+            pv_id = str(pv.get("id", ""))
+            pv_date = str(pv.get("date", ""))[:10]
+            if pv_id in seen_ids:
+                continue
+            if pv_date and pv_date < cutoff_iso:
+                continue
+            seen_ids.add(pv_id)
+            merged_vids.append(pv)
+        merged_vids = merged_vids[:30]
+
+        videos_latest_path = os.path.join(OUT_DIR, "daily_videos_latest.json")
+        with open(videos_latest_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "ok": True,
+                "date": today_iso,
+                "storage": "GH_RELEASE",
+                "updatedAt": ist_now.isoformat(),
+                "mp4Videos": merged_vids
+            }, f, ensure_ascii=False, indent=2)
+        print("Generated 3-Day Rolling daily_videos_latest.json:", len(merged_vids), "videos")
+
+        # Bot v84: Generate daily_ai_pack_latest.json (ZERO Firestore!)
         ai_pack = generate_daily_ai_posts_pack(today_iso, scene_plan, pre_live_brief=live_brief)
-        ai_pack_path = os.path.join(OUT_DIR, "daily_ai_pack.json")
+        ai_pack["updatedAt"] = ist_now.isoformat()
+        ai_pack["storage"] = "GH_RELEASE"
+        ai_pack_path = os.path.join(OUT_DIR, "daily_ai_pack_latest.json")
         with open(ai_pack_path, "w", encoding="utf-8") as f:
             json.dump(ai_pack, f, ensure_ascii=False, indent=2)
-        print("Generated Daily AI Posts pack:", ai_pack_path, f"({len(ai_pack['items'])} posts)")
+        print("Generated daily_ai_pack_latest.json:", ai_pack_path, f"({len(ai_pack['items'])} posts)")
     else:
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            payload = json.load(f)
-        payload["ownerPhone"] = "7418609681"
+        # Bot v84: ZERO Firestore writes! Only send instant Cloudflare Edge Cache purge ping!
         headers = {"Content-Type": "application/json", "User-Agent": UA}
         if MASTER_SECRET:
             headers["X-Master-Secret"] = MASTER_SECRET
-        r = requests.post(f"{WORKER_URL}/ulagam/publish-daily-videos", headers=headers, json=payload, timeout=30)
-        print("Publish Videos status:", r.status_code, r.text)
+        ping_body = {"ownerPhone": "7418609681", "source": "github_actions_bot_v84"}
+        r = requests.post(f"{WORKER_URL}/ulagam/purge-daily-cache", headers=headers, json=ping_body, timeout=30)
+        print("Worker Edge Cache Purge status:", r.status_code, r.text)
         r.raise_for_status()
-        ai_pack_path = os.path.join(OUT_DIR, "daily_ai_pack.json")
-        if os.path.exists(ai_pack_path):
-            with open(ai_pack_path, "r", encoding="utf-8") as f:
-                ai_payload = json.load(f)
-            ai_payload["ownerPhone"] = "7418609681"
-            r2 = requests.post(f"{WORKER_URL}/ulagam/publish-daily-ai", headers=headers, json=ai_payload, timeout=30)
-            print("Publish Daily AI Posts status:", r2.status_code, r2.text)
-            r2.raise_for_status()
 
 if __name__ == "__main__":
     main()
