@@ -331,10 +331,12 @@ def tighten_speech_pauses(seg, max_pause_ms=360, target_pause_ms=240):
         out = out[st:len(out) - en]
     return out
 
-def polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3, today_iso):
+def polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3, today_iso, live_brief=""):
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     topic_type = DAILY_TOPIC_BLUEPRINTS[idx % len(DAILY_TOPIC_BLUEPRINTS)][0]
     raw_info = " | ".join([x for x in ([title_ta] + raw_lines + [hook_ta]) if x])
+    if live_brief and idx in (0, 1):
+        raw_info = raw_info + f" || TODAY_VERIFIED_LIVE_FACTS ({today_iso}): {live_brief[:900]}"
     if not api_key:
         return [clean_spoken_tamil(fb1), clean_spoken_tamil(fb2), clean_spoken_tamil(fb3)]
 
@@ -548,7 +550,7 @@ def build_bgm_audio(total_sec, bell_times):
     mono = AudioSegment((arr * 32767).astype(np.int16).tobytes(), frame_rate=sr, sample_width=2, channels=1)
     return mono.set_channels(2)
 
-def render_single_video(idx, reel, today_iso, scene_pair):
+def render_single_video(idx, reel, today_iso, scene_pair, live_brief=""):
     raw_lines = [clean_tamil_text(x) for x in (reel.get("lines") or []) if clean_tamil_text(x)]
     title_ta = clean_tamil_text(reel.get("title") or "")
     hook_ta = clean_tamil_text(reel.get("hook") or "")
@@ -588,7 +590,7 @@ def render_single_video(idx, reel, today_iso, scene_pair):
     fb1, fb2, fb3 = astro_fallbacks[idx % len(astro_fallbacks)]
 
     # 1. Pure spoken Tamil script
-    s1_txt, s2_txt, s3_txt = polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3, today_iso)
+    s1_txt, s2_txt, s3_txt = polish_tamil_script_with_gemini(idx, title_ta, raw_lines, hook_ta, fb1, fb2, fb3, today_iso, live_brief=live_brief)
     outro_spoken = "முருகேசன் ஜோதிடம்! ஜோதிடர்களுக்கான நம்பர் ஒன் டிஜிட்டல் ஆப்!"
     texts = [s1_txt, s2_txt, s3_txt, outro_spoken]
 
@@ -822,7 +824,7 @@ def get_365_day_curriculum_topics(today_iso):
         ("quiz", "🧠 இன்றைய ஜோதிட வினா", f"{lag} லக்னம் மற்றும் {gr} கிரகம் சார்ந்த சுவாரசிய ஜோதிடக் கேள்வி")
     ]
 
-def generate_daily_ai_posts_pack(today_iso, scene_plan):
+def generate_daily_ai_posts_pack(today_iso, scene_plan, pre_live_brief=None):
     """
     Bot v82:
     - Live Google Search grounded Panchangam & Kovil Vishesham
@@ -836,7 +838,7 @@ def generate_daily_ai_posts_pack(today_iso, scene_plan):
     topics = get_365_day_curriculum_topics(today_iso)
 
     # 1. Live Google Search grounding for real-time Tamil Nadu Panchangam + Kovil Vishesham
-    live_brief = fetch_live_realtime_panchangam_brief(today_iso, api_key)
+    live_brief = pre_live_brief if pre_live_brief is not None else fetch_live_realtime_panchangam_brief(today_iso, api_key)
 
     # 2. Try generating fresh daily AI images for posts (saved as out_daily_videos/ai_post_XX.jpg -> auto-uploaded to GitHub Release!)
     post_img_urls = []
@@ -950,37 +952,51 @@ def main():
     manifest_path = os.path.join(OUT_DIR, "manifest.json")
 
     if args.mode == "generate":
-        r = requests.get(f"{WORKER_URL}/ulagam/daily-videos?force=1", headers={"User-Agent": UA}, timeout=30)
-        r.raise_for_status()
-        data = r.json()
-        today_iso = data.get("date") or "2026-12-23"
-        base_reels = (data.get("motionReels") or [])[:DAILY_VIDEO_COUNT]
-        # Expand to 10 rich daily reels cleanly
+        from datetime import datetime, timedelta, timezone
+        ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+        today_iso = ist_now.strftime("%Y-%m-%d")
+        try:
+            r = requests.get(f"{WORKER_URL}/ulagam/daily-videos?force=1", headers={"User-Agent": UA}, timeout=30)
+            if r.ok:
+                data = r.json()
+                if data.get("date") and len(str(data.get("date"))) == 10:
+                    today_iso = str(data.get("date"))
+        except Exception as e:
+            print(f"[Bot v83] Worker pre-check skipped ({e}); using IST date {today_iso}")
+
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        # Bot v83: Fetch TODAY's live Google Search grounded Panchangam & Kovil Vishesham ONCE
+        live_brief = fetch_live_realtime_panchangam_brief(today_iso, api_key)
+        # Bot v83: Build ALL 10 videos from 365-Day Zero-Repeat Curriculum + Live Daily Facts (ZERO static repeats!)
+        curriculum = get_365_day_curriculum_topics(today_iso)
         reels = []
         for i in range(DAILY_VIDEO_COUNT):
-            bp = DAILY_TOPIC_BLUEPRINTS[i % len(DAILY_TOPIC_BLUEPRINTS)]
-            if i < len(base_reels):
-                reels.append(base_reels[i])
-            else:
-                reels.append({
-                    "title": bp[0],
-                    "badge": bp[1],
-                    "lines": [bp[0]],
-                    "summary": f"{bp[0]} — இயல்பான தமிழ் குரல் மற்றும் கலர் ஸ்கெட்ச் அனிமேஷன் வீடியோ."
-                })
+            cat, badge, topic_title = curriculum[i % len(curriculum)]
+            lines_seed = [topic_title]
+            if i == 0 and live_brief:
+                lines_seed.append(f"நேரடிப் பஞ்சாங்கச் சரிபார்ப்பு ({today_iso}): " + live_brief.splitlines()[0][:120])
+            elif i == 1 and live_brief:
+                lb_lines = [x.strip() for x in live_brief.splitlines() if x.strip()]
+                lines_seed.append(lb_lines[min(1, len(lb_lines) - 1)][:120] if lb_lines else topic_title)
+            reels.append({
+                "title": topic_title,
+                "badge": badge,
+                "lines": lines_seed,
+                "summary": f"{topic_title} — ({today_iso}) நேரடிப் பஞ்சாங்கம் மற்றும் 365-நாள் ஜோதிட குரு பாடம்."
+            })
 
         scene_plan = build_daily_scene_plan(today_iso, DAILY_VIDEO_COUNT)
         published = []
         for idx, reel in enumerate(reels):
-            if idx > 0 and os.environ.get("GEMINI_API_KEY", "").strip():
+            if idx > 0 and api_key:
                 print("[TTS] Cooldown 10s before next video...")
                 time.sleep(10)
-            print(f"Rendering daily Color-Sketch video {idx+1}/{len(reels)}...")
-            published.append(render_single_video(idx, reel, today_iso, scene_plan[idx]))
+            print(f"[Bot v83] Rendering live zero-repeat video {idx+1}/{len(reels)}: {reel['title'][:50]}...")
+            published.append(render_single_video(idx, reel, today_iso, scene_plan[idx], live_brief=live_brief))
         with open(manifest_path, "w", encoding="utf-8") as f:
             json.dump({"date": today_iso, "mp4Videos": published}, f, ensure_ascii=False, indent=2)
         print("Generated manifest:", manifest_path)
-        ai_pack = generate_daily_ai_posts_pack(today_iso, scene_plan)
+        ai_pack = generate_daily_ai_posts_pack(today_iso, scene_plan, pre_live_brief=live_brief)
         ai_pack_path = os.path.join(OUT_DIR, "daily_ai_pack.json")
         with open(ai_pack_path, "w", encoding="utf-8") as f:
             json.dump(ai_pack, f, ensure_ascii=False, indent=2)
@@ -1002,6 +1018,7 @@ def main():
             ai_payload["ownerPhone"] = "7418609681"
             r2 = requests.post(f"{WORKER_URL}/ulagam/publish-daily-ai", headers=headers, json=ai_payload, timeout=30)
             print("Publish Daily AI Posts status:", r2.status_code, r2.text)
+            r2.raise_for_status()
 
 if __name__ == "__main__":
     main()
